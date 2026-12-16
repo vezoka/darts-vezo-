@@ -422,7 +422,7 @@
       area = Math.abs(area) / 2;
       this.cal = { H, Hi: H3.inv(H), vw, vh, roi, sxh, syh, Hhi, Hhii: H3.inv(Hhi), disk: area, pose: pose(H, vw, vh) };
       this.minA = Math.max(28, 0.0022 * area); this.maxA = 0.13 * area;
-      this.ref = null; this.darts = []; this.person = false; this.pending = null; this.empty = null; this.again = false;
+      this.ref = null; this.darts = []; this.person = false; this.pending = null; this.empty = null; this.again = false; this.ring = []; this.nFrames = 0; this.wantBase = true; this.bigRun = 0;
     }
     // reusable work buffers (no per-frame garbage: keeps the phone smooth)
     buf(name, Type, n) { const k = '_' + name; if (!this[k] || this[k].length !== n) this[k] = new Type(n); return this[k]; }
@@ -641,7 +641,7 @@
       if (g.DP_DEBUG) this.debug.dump = { D, w, h: hh, P, tip: [tx, ty], dir, mx, my };
       return { board: b, tipHi: [tx, ty], tipVideo: [cal.roi.x + tx / cal.sxh, cal.roi.y + ty / cal.syh], area: n, elong, idx, sure, walk: steps };
     }
-    note(o) { (this.debug.ev = this.debug.ev || []).push({ t: Math.round(performance.now()), ...o }); if (this.debug.ev.length > 30) this.debug.ev.shift(); }
+    note(o) { (this.debug.ev = this.debug.ev || []).push({ t: Math.round(performance.now()), ...o }); if (this.debug.ev.length > 120) this.debug.ev.shift(); }
     evaluate(cur) {
       const t0 = performance.now();
       try { this.evaluate1(cur); } finally { this.debug.evalMs = Math.round(performance.now() - t0); }
@@ -649,40 +649,70 @@
     evaluate1(cur) {
       if (!this.ref) { this.ref = cur; return; }
       this.again = false;
-      // darts pulled: works with or without the person flag (a quick pull may never look "big")
-      if (this.darts.length) {
-        if (this.removed(cur)) { this.ref = cur; this.empty = null; this.darts = []; this.person = false; this.bigFrames = 0; this.pending = null; this.cb({ type: 'takeout' }); return; }
-      }
-      if (this.person) {
-        const D0 = this.diffMap(cur, this.ref), seg = this.segment(D0);
-        if (this.mode === 'throw' && this.darts.length < 3 && seg.comps.length && seg.comps[0].n >= 0.5 * this.minA && seg.area <= this.maxA * 0.6) {
-          const dt = this.locate(seg, D0);
-          if (dt && dt.elong > 2.4) { if (this.confirm(dt, cur, { r: 'dart(p)', area: seg.area })) { this.person = false; this.bigFrames = 0; this.commit(dt, cur); } return; }
-        }
-        this.pending = null;
-        if (seg.area < this.maxA) { this.ref = cur; this.person = false; this.bigFrames = 0; this.cb({ type: 'rebase' }); }
-        return;
-      }
-      this.bigFrames = 0;
+      // darts pulled
+      if (this.darts.length && this.removed(cur)) { this.ref = null; this.wantBase = true; this.baseCand = null; this.empty = null; this.darts = []; this.pending = null; this.bigRun = 0; this.cb({ type: 'takeout' }); return; }
       if (this.mode !== 'throw') return;
       const D = this.diffMap(cur, this.ref);
       const seg = this.segment(D);
       this.debug.lastArea = seg.area;
       const n0 = seg.comps.length ? seg.comps[0].n : 0;
-      if (seg.area < this.minA) { this.keep(); this.note({ r: 'small', area: seg.area, n0 }); return; }
+      if (seg.area < this.minA) {
+        this.bigRun = 0; this.calmN = (this.calmN || 0) + 1;
+        if (seg.area < 0.3 * this.minA && !this.pending) this.ref = cur; // slow light drift is absorbed
+        this.keep(); this.note({ r: 'small', area: seg.area, n0 }); return;
+      }
+      this.calmN = 0;
       if (seg.area > this.maxA) {
         const dt0 = n0 >= 0.5 * this.minA && n0 <= this.maxA * 0.5 ? this.locate(seg, D) : null;
-        if (dt0 && dt0.elong > 2.4) { if (this.confirm(dt0, cur, { r: 'dart+big', area: seg.area, n0, el: +dt0.elong.toFixed(2) })) this.commit(dt0, cur); return; }
-        // a bright flash between two looks at a candidate: do not absorb the dart into the reference, look again
-        if (this.pending && this.pending.tries < 8) { this.pending.tries++; this.again = true; this.note({ r: 'big-wait', area: seg.area }); return; }
-        this.pending = null; this.note({ r: 'big', area: seg.area, n0 }); this.ref = cur; this.cb({ type: 'rebase', reason: 'light' }); return;
+        if (dt0 && dt0.elong > 2.4) { this.bigRun = 0; if (this.confirm(dt0, cur, { r: 'dart+big', area: seg.area, n0, el: +dt0.elong.toFixed(2) })) this.commit(dt0, cur); return; }
+        // a hand in front of the board, or the light changed: wait; if it stays for a couple of seconds it is the new normal
+        if (++this.bigRun >= 8) { this.bigRun = 0; this.pending = null; this.note({ r: 'big', area: seg.area, n0 }); this.ref = cur; this.cb({ type: 'rebase', reason: 'light' }); }
+        else { this.keep(); this.note({ r: 'big-wait', area: seg.area, n0, k: this.bigRun }); }
+        return;
       }
+      this.bigRun = 0;
       if (!seg.comps.length || n0 < 0.5 * this.minA) { this.keep(); this.note({ r: 'frag', area: seg.area, n0 }); return; }
       const dt = this.locate(seg, D);
       if (!dt || !(dt.elong >= 1.45 || (n0 >= 4 * this.minA && dt.elong >= 1.3))) { this.keep(); this.note({ r: 'shape', area: seg.area, n0, el: dt && +dt.elong.toFixed(2) }); return; }
-      // no shaft to follow at all and only mildly elongated: a blob (noise, reflection), not a dart
+      if (n0 < 2.2 * this.minA && dt.elong < 3.5) { this.keep(); this.note({ r: 'tiny', area: seg.area, n0, el: +dt.elong.toFixed(2) }); return; }
       if (dt.walk < 5 && dt.elong < 2.6) { this.keep(); this.note({ r: 'blob', area: seg.area, n0, el: +dt.elong.toFixed(2) }); return; }
       if (this.confirm(dt, cur, { r: 'dart', area: seg.area, n0, el: +dt.elong.toFixed(2) })) this.commit(dt, cur);
+    }
+    // frames arrive every ~120 ms; the median of the last five removes flicker, noise and anything that moves
+    median5(frames) {
+      const n = frames[0].length, out = this.buf('med', Uint8ClampedArray, n);
+      const [f0, f1, f2, f3, f4] = frames;
+      for (let i = 0; i < n; i++) {
+        if ((i & 3) === 3) { out[i] = 255; continue; }
+        let a = f0[i], b = f1[i], c = f2[i], d = f3[i], e = f4[i], t;
+        // sorting network for five values (9 compare-swaps); the middle one is the median
+        if (a > b) { t = a; a = b; b = t; } if (d > e) { t = d; d = e; e = t; }
+        if (c > e) { t = c; c = e; e = t; } if (c > d) { t = c; c = d; d = t; }
+        if (b > e) { t = b; b = e; e = t; } if (a > d) { t = a; a = d; d = t; }
+        if (a > c) { t = a; a = c; c = t; } if (b > d) { t = b; b = d; d = t; }
+        if (b > c) { t = b; b = c; c = t; }
+        out[i] = c;
+      }
+      return out;
+    }
+    push(frame, mode) {
+      this.mode = mode;
+      const R = this.ring = this.ring || [];
+      R.push(frame); if (R.length > 5) R.shift();
+      this.nFrames = (this.nFrames || 0) + 1;
+      if (R.length < 5) return;
+      if (this.ref && this.nFrames % 2) return; // look every other frame (~250 ms)
+      const M = this.median5(R), cur = new Uint8ClampedArray(M); // own copy: the work buffer is reused
+      if (this.wantBase || !this.ref) {
+        // the empty board: take it once two looks in a row agree (no hand, no flicker), or after a few seconds anyway
+        const C = this.baseCand; this.baseWait = (this.baseWait || 0) + 1;
+        let same = false;
+        if (C) { let sum = 0, cnt = 0; for (let i = 0; i < cur.length; i += 97 * 4) { sum += Math.abs(cur[i] - C[i]) + Math.abs(cur[i + 1] - C[i + 1]) + Math.abs(cur[i + 2] - C[i + 2]); cnt++; } same = sum / cnt < 8; }
+        if (same || this.baseWait > 16) { this.ref = cur; this.wantBase = false; this.baseCand = null; this.baseWait = 0; this.pending = null; this.note({ r: 'base' }); this.cb({ type: 'rebase', reason: 'base' }); }
+        else this.baseCand = cur;
+        return;
+      }
+      this.evaluate(cur);
     }
     // a dart stays put: accept a candidate only when the next look finds it in the same place.
     // Flicker, rolling LED bands and sensor noise move around between frames, so they never confirm.
@@ -697,7 +727,7 @@
         // and it must have stopped moving: a dart still wobbling would leave a ghost of itself in the reference
         let mv = 0, ct = 0;
         for (const i of dt.idx) { const j = i * 4; for (let c = 0; c < 3; c++) { mv += Math.abs(cur[j + c] - p.cur[j + c]); ct += Math.abs(cur[j + c] - this.ref[j + c]); } }
-        const still = mv < 0.3 * ct;
+        const still = true; // the median of five frames is already steady
         if (still) {
           // two looks at the same dart: keep the cleaner tip estimate (a full ridge walk beats a fallback), or average two good ones
           const a = p.dt;
@@ -709,7 +739,7 @@
       }
       const tries = (p ? p.tries : 0) + 1;
       // a worse-looking candidate elsewhere (flicker phase) must not push out a good one
-      if (p && p.elong >= dt.elong + 0.4 && tries <= 8 && performance.now() - p.born < 3000) { p.tries = tries; this.again = true; this.note({ ...info, r: 'keep-wait' }); return false; }
+      if (p && dt.elong < 2.5 && p.elong >= dt.elong + 0.4 && tries <= 8 && performance.now() - p.born < 3000) { p.tries = tries; this.again = true; this.note({ ...info, r: 'keep-wait' }); return false; }
       if (tries > 8) { this.pending = null; this.note({ ...info, r: 'unsure' }); return false; }
       this.pending = { board: dt.board, elong: dt.elong, tries, born: p && p.born || performance.now(), cur, dt: { board: dt.board, tipVideo: dt.tipVideo, sure: dt.sure && this.debug.ridge && this.debug.ridge.last > 0 } }; this.again = true;
       this.note({ ...info, r: 'wait', at: dt.board.map(v => Math.round(v)).join(',') });
@@ -758,11 +788,9 @@
     constructor(video, onEvent) {
       super();
       this.v = video;
-      // after the darts come out the thrower is often still in view: start the next turn from a calm frame
-      this.cb = ev => { if (ev.type === 'takeout') { this.needBase = true; this.baseAsked = 0; } if (onEvent) onEvent(ev); };
-      this.lo = document.createElement('canvas'); this.loX = this.lo.getContext('2d', { willReadFrequently: true });
+      this.cb = ev => { if (ev.type === 'takeout') this.darts = []; if (onEvent) onEvent(ev); };
       this.hi = document.createElement('canvas'); this.hiX = this.hi.getContext('2d', { willReadFrequently: true });
-      this.noise = 12; this.motion = 0; this.floor = 0.001; this.busy = false; this.seq = 0; this.timeouts = 0;
+      this.busy = false; this.seq = 0; this.timeouts = 0; this.quiet = 0; this.person = false; this.motion = 0; this.floor = 0;
       this.worker = g.DP_CFG && g.DP_CFG.noWorker ? null : makeWorker();
       if (this.worker) {
         this.worker.onmessage = e => this.reply(e.data);
@@ -771,20 +799,16 @@
       }
       this.reset();
     }
-    reset() { this.prev = null; this.ref = null; this.hasRef = false; this.quiet = 0; this.dirty = false; this.bigFrames = 0; this.calm = 0; this.person = false; this.darts = []; this.needBase = true; this.busy = false; this.again = false; this.pending = null; this.empty = null; }
+    reset() { this.busy = false; this.ref = null; this.ring = []; this.nFrames = 0; this.wantBase = true; this.darts = []; this.pending = null; this.empty = null; this.again = false; this.lastGrab = 0; this.quiet = 0; this.bigRun = 0; if (this.worker) this.worker.postMessage({ cmd: 'reset', id: 0 }); }
     dropWorker(why) {
       if (!this.worker) return;
       try { this.worker.terminate(); } catch (e) { /* gone already */ }
-      this.worker = null; this.workerLost = why; this.busy = false; this.needBase = true;
+      this.worker = null; this.workerLost = why; this.busy = false; this.wantBase = true; this.ring = []; this.ref = null;
     }
-    send(cmd, extra, transfer) { this.busy = true; this.sentAt = performance.now(); this.bigAtSend = this.bigFrames; this.worker.postMessage({ cmd, id: ++this.seq, mode: this.mode, person: this.person, ...extra }, transfer || []); }
     reply(m) {
       if (m.id !== this.seq) return; // answer to a superseded calibration
       this.busy = false;
-      // big motion seen while the worker was busy still counts: only clear what the worker has judged
-      if (m.person) this.person = true;
-      else { this.bigFrames = Math.max(0, this.bigFrames - (this.bigAtSend || 0)); this.person = this.bigFrames >= 5; }
-      this.debug = m.debug || this.debug; this.dmed = m.dmed; this.nDarts = m.nDarts; this.again = !!m.again; this.lastRun = performance.now();
+      this.debug = m.debug || this.debug; this.dmed = m.dmed; this.nDarts = m.nDarts; this.quiet = m.quiet; this.motion = m.area || 0;
       for (const ev of m.events) this.cb(ev);
     }
     setCalib(H, vw, vh) {
@@ -794,8 +818,7 @@
       const rx = Math.max(0, Math.floor(x0 - m * bw)), ry = Math.max(0, Math.floor(y0 - m * bh));
       const rx1 = Math.min(vw, Math.ceil(x1 + m * bw)), ry1 = Math.min(vh, Math.ceil(y1 + m * bh));
       const roi = { x: rx, y: ry, w: rx1 - rx, h: ry1 - ry };
-      const sLo = Math.min(1, 260 / Math.max(roi.w, roi.h)), sHi = Math.min(1, 820 / Math.max(roi.w, roi.h));
-      this.lo.width = Math.max(8, Math.round(roi.w * sLo)); this.lo.height = Math.max(8, Math.round(roi.h * sLo));
+      const sHi = Math.min(1, 820 / Math.max(roi.w, roi.h));
       this.hi.width = Math.max(8, Math.round(roi.w * sHi)); this.hi.height = Math.max(8, Math.round(roi.h * sHi));
       const c = { H, vw, vh, roi, W: this.hi.width, Hh: this.hi.height };
       this.configure(c);
@@ -803,69 +826,24 @@
       if (this.worker) { this.seq++; this.worker.postMessage({ cmd: 'cfg', id: this.seq, c }); }
     }
     clearCalib() { this.cal = null; this.reset(); }
-    setMode(m) { if (m !== this.mode) { this.mode = m; this.quiet = 0; } }
-    newTurn() { this.darts = []; this.person = false; this.bigFrames = 0; this.pending = null; this.empty = null; this.again = false; if (this.worker) this.worker.postMessage({ cmd: 'turn', id: 0 }); }
+    setMode(m) { if (m !== this.mode) { if (this.mode === 'off') this.wantBase = true; this.mode = m; } }
+    newTurn() { this.darts = []; this.pending = null; this.empty = null; if (this.worker) this.worker.postMessage({ cmd: 'turn', id: 0 }); }
     popDart() { this.darts.pop(); this.pending = null; if (!this.darts.length) this.empty = null; if (this.worker) this.worker.postMessage({ cmd: 'pop', id: 0 }); }
-    grab(cv, cx) { const r = this.cal.roi; cx.drawImage(this.v, r.x, r.y, r.w, r.h, 0, 0, cv.width, cv.height); return cx.getImageData(0, 0, cv.width, cv.height).data; }
-    // hand a full-resolution frame to the analyzer (worker if available, inline otherwise)
-    run(cmd) {
-      const cur = this.grab(this.hi, this.hiX);
-      if (cmd === 'base') this.hasRef = true;
-      if (this.worker) { this.send(cmd, { cur: cur.buffer }, [cur.buffer]); return; }
-      if (cmd === 'base') { this.ref = cur; this.person = false; this.pending = null; this.again = false; } else if (cmd === 'drift') this.drift(cur); else this.evaluate(cur);
-      this.lastRun = performance.now();
-    }
+    grab() { const r = this.cal.roi, cv = this.hi; this.hiX.drawImage(this.v, r.x, r.y, r.w, r.h, 0, 0, cv.width, cv.height); return this.hiX.getImageData(0, 0, cv.width, cv.height).data; }
+    // called ~15 times a second from the app: grab a frame and hand it over
     tick() {
       if (!this.cal || this.mode === 'off' || this.v.readyState < 2) return;
-      const d = this.grab(this.lo, this.loX), n = this.lo.width * this.lo.height;
-      let frac = 0;
-      if (this.prev) {
-        const thr = Math.max(30, this.noise * 4);
-        let ch = 0; const hist = new Uint32Array(64);
-        // light flicker / auto-exposure pulses brighten whole bands at once: compare after matching the local brightness
-        const lw = this.lo.width, lh = this.lo.height, BS = 12, gw = Math.ceil(lw / BS), gh = Math.ceil(lh / BS);
-        const sp = new Float32Array(gw * gh), sc = new Float32Array(gw * gh);
-        for (let y = 0; y < lh; y++) { const by = ((y / BS) | 0) * gw; for (let x = 0; x < lw; x++) { const j = (y * lw + x) * 4, k = by + ((x / BS) | 0); sp[k] += this.prev[j] + this.prev[j + 1] + this.prev[j + 2]; sc[k] += d[j] + d[j + 1] + d[j + 2]; } }
-        for (let k = 0; k < sp.length; k++) sp[k] = Math.min(1.6, Math.max(0.6, (sc[k] + 30) / (sp[k] + 30)));
-        for (let y = 0; y < lh; y++) { const by = ((y / BS) | 0) * gw; for (let x = 0; x < lw; x++) {
-          const j = (y * lw + x) * 4, gk = sp[by + ((x / BS) | 0)];
-          const v = Math.abs(d[j] - this.prev[j] * gk) + Math.abs(d[j + 1] - this.prev[j + 1] * gk) + Math.abs(d[j + 2] - this.prev[j + 2] * gk);
-          if (v > thr) ch++;
-          hist[v > 63 ? 63 : v | 0]++;
-        } }
-        let acc = 0, med = 0; for (; med < 64; med++) { acc += hist[med]; if (acc >= n / 2) break; }
-        frac = ch / n;
-        if (frac < 0.25) this.noise = this.noise * 0.9 + Math.max(3, med * 1.3) * 0.1;
-        if (frac < 0.02) this.floor = this.floor * 0.95 + frac * 0.05; // what "nothing happens" looks like here
-      }
-      this.prev = d; this.motion = frac;
-      if (g.DP_CFG && g.DP_CFG.trace) (this.trace = this.trace || []).push([Math.round(performance.now()), +frac.toFixed(4), this.quiet, this.bigFrames, this.person ? 1 : 0, this.busy ? 1 : 0, +this.floor.toFixed(4)]);
-      const now = performance.now(), still = Math.max(0.003, this.floor * 3);
-      // a person in front of the board means many big changes in a row; light pulses are isolated spikes
-      const big = frac > Math.max(0.04, this.floor * 12);
-      if (frac > still) { if (!this.dirty) this.dirtySince = now; this.quiet = 0; this.dirty = true; }
-      else this.quiet++;
-      if (big) { this.bigFrames++; this.calm = 0; } else if (++this.calm >= 3) this.bigFrames = 0;
-      if (this.bigFrames >= 5) this.person = true;
-      else if (this.person && this.calm >= 10) this.person = false; // whatever it was, it has gone quiet (pulses, not a person)
+      const now = performance.now();
       if (this.busy) {
-        // a reply that never comes must not stall scoring forever
         if (this.worker && now - this.sentAt > 3000) { this.busy = false; if (++this.timeouts >= 3) this.dropWorker('timeout'); }
         return;
       }
-      if (this.needBase) {
-        // the empty board: wait for a calm moment, or take what we have after a while
-        if (this.quiet >= 3 || (now - (this.baseAsked || (this.baseAsked = now))) > 1500) { this.needBase = false; this.baseAsked = 0; this.dirty = false; this.bigFrames = 0; this.person = false; this.run('base'); }
-        return;
-      }
-      // a candidate dart waits for a second look a few frames later
-      if (this.again) { if (frac < 0.02 && now - (this.lastRun || 0) > 150) { this.again = false; this.run('eval'); } return; }
-      if (this.quiet >= 3 && this.dirty) { this.dirty = false; this.run('eval'); }
-      else if (this.dirty && frac < 0.02 && now - this.dirtySince > 1500) { this.dirty = false; this.run('eval'); } // never fully settles (noise, flicker): look anyway
-      // a dart that lands softly (far side, noisy picture) can hide under the motion threshold:
-      // take a look anyway every so often. The second-look rule keeps this from inventing darts.
-      else if ((this.mode === 'throw' || this.mode === 'takeout') && (this.quiet >= 2 || this.calm >= 3) && now - (this.lastRun || 0) > 800) this.run('eval');
-      else if (this.quiet > 0 && this.quiet % 90 === 0) this.run('drift');
+      if (now - this.lastGrab < 110) return;
+      this.lastGrab = now;
+      const cur = this.grab();
+      if (this.worker) { this.busy = true; this.sentAt = now; this.worker.postMessage({ cmd: 'frame', id: ++this.seq, mode: this.mode, cur: cur.buffer }, [cur.buffer]); return; }
+      this.push(cur, this.mode);
+      this.quiet = this.calmN || 0;
     }
   }
   // build the worker from the page's own script text (single-file app, no extra files needed)
@@ -884,14 +862,12 @@
       const m = e.data; out = [];
       try {
         if (m.cmd === 'cfg') A.configure(m.c);
-        else if (m.cmd === 'turn') { A.darts = []; A.person = false; A.pending = null; A.empty = null; return; }
+        else if (m.cmd === 'reset') { A.ref = null; A.ring = []; A.nFrames = 0; A.wantBase = true; A.pending = null; A.empty = null; A.bigRun = 0; return; }
+        else if (m.cmd === 'turn') { A.darts = []; A.pending = null; A.empty = null; return; }
         else if (m.cmd === 'pop') { A.darts.pop(); A.pending = null; if (!A.darts.length) A.empty = null; return; }
-        else {
-          const cur = new Uint8ClampedArray(m.cur); A.mode = m.mode; A.person = m.person;
-          if (m.cmd === 'base') { A.ref = cur; A.person = false; A.pending = null; A.again = false; } else if (m.cmd === 'drift') A.drift(cur); else A.evaluate(cur);
-        }
+        else if (m.cmd === 'frame') { if (A.mode === 'off' && m.mode !== 'off') A.wantBase = true; A.push(new Uint8ClampedArray(m.cur), m.mode); }
       } catch (err) { A.debug.err = String(err); }
-      self.postMessage({ id: m.id, events: out, person: A.person, again: !!A.again, debug: { last: A.debug.last, ev: A.debug.ev, evalMs: A.debug.evalMs, ridge: A.debug.ridge, err: A.debug.err }, dmed: A.dmed, nDarts: A.darts.length });
+      self.postMessage({ id: m.id, events: out, quiet: A.calmN || 0, area: A.debug.lastArea || 0, debug: { last: A.debug.last, ev: A.debug.ev, evalMs: A.debug.evalMs, ridge: A.debug.ridge, err: A.debug.err }, dmed: A.dmed, nDarts: A.darts.length });
     };
   }
 

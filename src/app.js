@@ -605,7 +605,7 @@
     det.tick();
     if (diagOn && ++diagN % 4 === 0) renderDiag();
     const now = performance.now();
-    if (calib.state === 'ok' && det.mode === 'throw' && det.quiet > 20 && now - checkT > 10000) {
+    if (calib.state === 'ok' && det.mode === 'throw' && det.quiet > 12 && now - checkT > 10000) {
       checkT = now;
       const { img, sx, sy } = grabCal(400);
       const r = { score: V.quickScore(toFrame(calib.H, sx, sy), img) };
@@ -631,7 +631,7 @@
     const lastDart = log.filter(l => l[1] === 'det').slice(-1)[0];
     el.textContent = [
       `${det.worker ? 'háttérszál' : 'főszál' + (det.workerLost ? ' (' + det.workerLost + ')' : '')} · mód ${det.mode} · ${det.debug && det.debug.evalMs || 0} ms`,
-      `mozgás ${(det.motion * 100).toFixed(2)}% · küszöb ${(Math.max(0.003, det.floor * 3) * 100).toFixed(2)}% · csend ${det.quiet} · ember ${det.person ? 'igen' : 'nem'}`,
+      `változás ${det.motion || 0}px · csend ${det.quiet} · ref ${det.ref || det.worker ? 'van' : 'nincs'}`,
       `utolsó: ${last.r || '-'}${last.area != null ? ' ' + last.area + 'px' : ''}${last.el ? ' el ' + last.el : ''} · nyíl ${det.worker ? det.nDarts || 0 : det.darts.length}`,
       lastDart ? `esemény: ${lastDart[2]} ${lastDart[3] || ''} ${lastDart[4] || ''}` : 'esemény: -',
       `kép ${video.videoWidth}x${video.videoHeight} · elemzés ${det.W}x${det.Hh} · min ${Math.round(det.minA || 0)}px · fény ${det.dmed || 0}`,
@@ -660,7 +660,6 @@
     const st = match && G.state(match);
     let m = 'off';
     if (st && !paused && !calUI.open && !$('#game').hidden) m = st.legWinner != null || (st.turn && st.complete) ? 'takeout' : 'throw';
-    if (det.mode === 'off' && m !== 'off') det.needBase = true;
     det.setMode(m);
   }
 
