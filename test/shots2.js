@@ -1,0 +1,24 @@
+const { chromium } = require('playwright');
+const DIR = '/tmp/claude-0/s/858906244522/scratchpad/shots/v2_';
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+  await p.goto('http://localhost:8765/'); await p.evaluate(() => localStorage.clear()); await p.reload();
+  await p.fill('#pList input[data-i="0"]', 'Anna'); await p.fill('#pList input[data-i="1"]', 'Bence');
+  await p.evaluate(() => document.fonts.ready);
+  await p.screenshot({ path: DIR + 'setup.png' });
+  await p.screenshot({ path: DIR + 'setup_full.png', fullPage: false, clip: undefined });
+  await p.evaluate(() => document.querySelector('#setup').scrollTo(0, 2000)); await p.screenshot({ path: DIR + 'setup_bottom.png' });
+  await p.click('#startBtn'); await p.waitForTimeout(800);
+  await p.click('#padClose'); await p.waitForTimeout(100);
+  const key = s => p.click(`#keys [data-s="${s}"]`);
+  await p.click('#kbdBtn'); await p.click('#mult [data-m="3"]'); await key(20); await key(19);
+  await p.click('#padClose');
+  await p.screenshot({ path: DIR + 'game.png' });
+  await p.click('#kbdBtn'); await p.click('#mult [data-m="2"]');
+  await p.screenshot({ path: DIR + 'game_pad.png' });
+  console.log(errs.join('\n') || 'no errors', await p.evaluate(() => getComputedStyle(document.querySelector('#remain')).fontFamily));
+  await b.close();
+})();

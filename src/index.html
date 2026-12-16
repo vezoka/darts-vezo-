@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Darts Pro</title>
+<meta name="claude:search" content="A darts scoring app for phones: set up the players and an X01 game (301, 501, 701), then the rear camera watches the dartboard and scores each dart automatically, waiting until the darts are pulled out before moving to the next player. Calm graphite interface in a rounded typeface with a live camera strip on top, a large remaining-score number and a button keypad for corrections. Similar to an electronic darts scoreboard or auto-scoring dartboard camera system.">
+<meta name="description" content="Darts pontszámláló telefonra: a kamera figyeli a táblát, és nyilanként számolja a 301, 501 vagy 701 játékot 1–8 játékosnak.">
+<meta name="theme-color" content="#141415">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Darts Pro">
+<!--ICONS-->
+<style>/*CSS*/</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h2l1.6-2h5.8l1.6 2h2A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/></symbol>
+  <symbol id="i-scope" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-torch" viewBox="0 0 24 24"><path d="M8 3h8v4l-2 3v10a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L8 7z"/><path d="M12 13v2"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-kbd" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-rotl" viewBox="0 0 24 24"><path d="M4 4v5h5"/><path d="M5.3 14.5A7.5 7.5 0 1 0 6 8.2L4 9"/></symbol>
+  <symbol id="i-rotr" viewBox="0 0 24 24"><path d="M20 4v5h-5"/><path d="M18.7 14.5A7.5 7.5 0 1 1 18 8.2L20 9"/></symbol>
+  <symbol id="i-switch" viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h2l1.6-2h5.8l1.6 2h2A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M9 12.5a3 3 0 0 1 5.2-2M15 13.5a3 3 0 0 1-5.2 2M14.5 8.5v2h-2M9.5 17.5v-2h2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+</svg>
+
+<!-- ================= SETUP ================= -->
+<section id="setup" class="screen">
+  <div class="wrap">
+    <header class="head">
+      <div class="art" id="heroArt" aria-hidden="true"></div>
+      <h1>Darts Pro</h1>
+      <p class="lead">Beállítod a játékot, a kamera pedig nyilanként számolja a pontokat</p>
+    </header>
+
+    <section class="group" aria-labelledby="hPlayers">
+      <h2 id="hPlayers">Ki játszik?</h2>
+      <div class="plist" id="pList"></div>
+      <button class="addp" id="pAdd"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Játékos hozzáadása</button>
+    </section>
+
+    <section class="group" aria-labelledby="hGame">
+      <h2 id="hGame">Játék</h2>
+      <div class="opt"><span class="lbl">Kezdő pontszám</span>
+        <div class="segc big" data-k="start"><button data-v="301">301</button><button data-v="501">501</button><button data-v="701">701</button></div></div>
+      <div class="opt"><span class="lbl">Kiszálló</span>
+        <div class="segc" data-k="out"><button data-v="single">Szimpla</button><button data-v="double">Dupla</button><button data-v="master">Mester</button></div></div>
+      <div class="opt"><span class="lbl">Beszálló</span>
+        <div class="segc" data-k="in"><button data-v="straight">Szabad</button><button data-v="double">Dupla</button></div></div>
+      <div class="opt line"><span class="lbl">Nyert leg a győzelemhez</span>
+        <span class="stepper"><button id="lMinus" aria-label="Kevesebb leg"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><span class="num" id="lCount">1</span><button id="lPlus" aria-label="Több leg"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button></span></div>
+    </section>
+
+    <section class="group" aria-labelledby="hCam">
+      <h2 id="hCam">Kamera</h2>
+      <label class="opt line"><span class="lbl">Automatikus pontozás</span><input type="checkbox" class="sw" id="optCam"></label>
+      <label class="opt line"><span class="lbl">Hangos bemondás</span><input type="checkbox" class="sw" id="optVoice"></label>
+      <div class="tip">
+        <svg viewBox="0 0 96 72" aria-hidden="true"><rect x="10" y="8" width="4" height="56" rx="2" class="t-wall"/><ellipse cx="18" cy="36" rx="5" ry="18" class="t-red"/><ellipse cx="18" cy="36" rx="3.4" ry="12" class="t-dark"/><ellipse cx="18" cy="36" rx="1.6" ry="5" class="t-green"/><path d="M18 36H88" class="t-axis"/><path d="M18 36 76 58" class="t-ray"/><path d="M58 36a40 40 0 0 1-2.8 14.6" class="t-arc"/><text x="62" y="49" class="t-txt">45°</text><rect x="74" y="52" width="12" height="18" rx="3" class="t-phone"/></svg>
+        <p>Tedd a telefont kb. 45°-ban oldalra, a tábla közepének magasságába vagy kicsit alá, 1 és 1,3 méter közé. Fontos, hogy stabilan álljon.</p>
+      </div>
+    </section>
+    <p class="note" id="envNote"></p>
+  </div>
+  <div class="dock">
+    <button class="btn ghost" id="resumeBtn" hidden>Folytatás</button>
+    <button class="btn pri" id="startBtn">Játék indítása<svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button>
+  </div>
+</section>
+
+<!-- ================= GAME ================= -->
+<section id="game" class="screen" hidden>
+  <div id="cam">
+    <div class="tbar">
+      <button class="ib" id="quitBtn" aria-label="Kilépés"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <div class="stat" id="statusPill"><span class="sdot"></span><div class="stxt"><b id="statusTxt">Kamera indítása</b><span id="camHint"></span></div></div>
+      <button class="ib" id="pauseBtn" aria-label="Kamera szünet" hidden><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg></button>
+      <button class="ib" id="torchBtn" aria-label="Zseblámpa" hidden><svg class="ic" aria-hidden="true"><use href="#i-torch"/></svg></button>
+      <button class="ib" id="calBtn" aria-label="Kalibrálás"><svg class="ic" aria-hidden="true"><use href="#i-scope"/></svg></button>
+    </div>
+    <div class="view"><canvas id="camCv" aria-label="Élő kamerakép a tábláról a találatokkal"></canvas><div class="board2d" id="board2d" hidden></div></div>
+  </div>
+
+  <div id="score">
+    <div class="wipe" id="wipe" aria-hidden="true"></div>
+    <div class="players" id="players"></div>
+    <div class="main">
+      <div class="co" id="co" aria-live="polite"></div>
+      <div class="remain" id="remain">501</div>
+      <div class="who" id="who"></div>
+    </div>
+    <div class="darts" id="darts"></div>
+    <div class="actions">
+      <button class="btn soft" id="undoBtn"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg>Vissza</button>
+      <button class="btn pri" id="nextBtn">Következő<svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button>
+    </div>
+    <div class="pad" id="pad" aria-label="Pontbevitel">
+      <div class="padhead"><b id="padTitle">Pont beírása</b><button class="ib" id="padClose" aria-label="Bezárás"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="segc" id="mult"><button data-m="1" aria-pressed="true">Szimpla</button><button data-m="2">Dupla</button><button data-m="3">Tripla</button></div>
+      <div class="keys" id="keys"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CALIBRATION ================= -->
+<section id="calib" class="screen" hidden>
+  <div class="tbar cal">
+    <button class="btn sm" id="calCancel">Mégse</button><h3>Kalibrálás</h3><button class="btn sm pri" id="calDone">Kész</button>
+  </div>
+  <div class="stage" id="calStage"><canvas id="calCv" aria-label="Kamerakép a kalibráló hálóval"></canvas></div>
+  <div class="sheet">
+    <div class="msg" id="calMsg"><span class="sdot"></span><span class="mt">Tábla keresése</span></div>
+    <p class="sub" id="calSub">Tartsd stabilan a telefont</p>
+    <div class="checks" id="calChecks"></div>
+    <div class="zoom" id="zoomRow" hidden><span>Zoom</span><input type="range" id="zoom" min="1" max="3" step="0.1" value="1"><span id="zoomVal">1×</span></div>
+    <div class="tools">
+      <button class="tool" id="calAuto"><svg class="ic" aria-hidden="true"><use href="#i-scope"/></svg>Újrakeresés</button>
+      <button class="tool" id="rotL"><svg class="ic" aria-hidden="true"><use href="#i-rotl"/></svg>Balra</button>
+      <button class="tool" id="rotR"><svg class="ic" aria-hidden="true"><use href="#i-rotr"/></svg>Jobbra</button>
+      <button class="tool" id="camSwitch"><svg class="ic" aria-hidden="true"><use href="#i-switch"/></svg>Kamera</button>
+    </div>
+  </div>
+</section>
+
+<div id="modal" class="modal" hidden></div>
+<video id="video" playsinline muted autoplay style="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0"></video>
+
+<!--SCRIPTS-->
+</body>
+</html>

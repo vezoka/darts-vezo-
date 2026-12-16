@@ -1,0 +1,664 @@
+/* Computer vision: board calibration (auto + manual), camera pose, dart detection. */
+(function (g) {
+  'use strict';
+  const B = g.Board, RAD = Math.PI / 180;
+
+  // ---------------- small linear algebra ----------------
+  function solve(A, b) {
+    const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+    for (let c = 0; c < n; c++) {
+      let p = c;
+      for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      if (Math.abs(M[p][c]) < 1e-12) return null;
+      [M[c], M[p]] = [M[p], M[c]];
+      for (let r = 0; r < n; r++) {
+        if (r === c) continue;
+        const f = M[r][c] / M[c][c];
+        if (f) for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+      }
+    }
+    return M.map((r, i) => r[n] / r[i]);
+  }
+  const H3 = {
+    mul(A, Bm) { const C = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i * 3 + j] = A[i * 3] * Bm[j] + A[i * 3 + 1] * Bm[3 + j] + A[i * 3 + 2] * Bm[6 + j]; return C; },
+    inv(A) {
+      const [a, b, c, d, e, f, gg, h, i] = A;
+      const co = [e * i - f * h, -(b * i - c * h), b * f - c * e, -(d * i - f * gg), a * i - c * gg, -(a * f - c * d), d * h - e * gg, -(a * h - b * gg), a * e - b * d];
+      const det = a * co[0] + b * co[3] + c * co[6];
+      return co.map(v => v / det);
+    },
+    apply(H, x, y) { const w = H[6] * x + H[7] * y + H[8]; return [(H[0] * x + H[1] * y + H[2]) / w, (H[3] * x + H[4] * y + H[5]) / w]; },
+    from4(src, dst) {
+      const A = [], b = [];
+      for (let k = 0; k < 4; k++) {
+        const [x, y] = src[k], [u, v] = dst[k];
+        A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+        A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+      }
+      const h = solve(A, b);
+      return h ? [...h, 1] : null;
+    },
+    S(s) { return [s, 0, 0, 0, s, 0, 0, 0, 1]; },
+    T(x, y) { return [1, 0, x, 0, 1, y, 0, 0, 1]; },
+    rot(deg) { const c = Math.cos(deg * RAD), s = Math.sin(deg * RAD); return [c, -s, 0, s, c, 0, 0, 0, 1]; },
+  };
+  // 4 reference points on the outer double wire: top(20), right(6), bottom(3), left(11)
+  const REF = [[0, 170], [170, 0], [0, -170], [-170, 0]];
+  const refPts = H => REF.map(p => H3.apply(H, p[0], p[1]));
+
+  // ---------------- conic / ellipse ----------------
+  function fitConic(pts) {
+    const n = pts.length; if (n < 6) return null;
+    let mx = 0, my = 0; for (const p of pts) { mx += p[0]; my += p[1]; } mx /= n; my /= n;
+    let s = 0; for (const p of pts) s += Math.hypot(p[0] - mx, p[1] - my); s = s / n || 1;
+    const N = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], r = [0, 0, 0, 0, 0];
+    for (const p of pts) {
+      const x = (p[0] - mx) / s, y = (p[1] - my) / s, row = [x * x - y * y, x * y, x, y, 1], t = -y * y;
+      for (let i = 0; i < 5; i++) { r[i] += row[i] * t; for (let j = 0; j < 5; j++) N[i][j] += row[i] * row[j]; }
+    }
+    const q = solve(N, r); if (!q) return null;
+    const a = q[0], b = q[1], c = 1 - a, d = q[2], e = q[3], f = q[4];
+    return [a, b, c, -2 * a * mx - b * my + d * s, -b * mx - 2 * c * my + e * s,
+      a * mx * mx + b * mx * my + c * my * my - d * s * mx - e * s * my + f * s * s];
+  }
+  function conicDist(C, x, y) {
+    const [a, b, c, d, e, f] = C;
+    const F = a * x * x + b * x * y + c * y * y + d * x + e * y + f;
+    const gx = 2 * a * x + b * y + d, gy = b * x + 2 * c * y + e;
+    return Math.abs(F) / (Math.hypot(gx, gy) || 1e-9);
+  }
+  function ellipseOf(C) {
+    const [a, b, c, d, e, f] = C;
+    if (b * b - 4 * a * c >= 0) return null;
+    const den = 4 * a * c - b * b;
+    const x0 = (b * e - 2 * c * d) / den, y0 = (b * d - 2 * a * e) / den;
+    const F0 = a * x0 * x0 + b * x0 * y0 + c * y0 * y0 + d * x0 + e * y0 + f;
+    const tr = a + c, dt = Math.sqrt((a - c) * (a - c) + b * b);
+    const l1 = (tr + dt) / 2, l2 = (tr - dt) / 2;
+    const A1 = -F0 / l1, A2 = -F0 / l2;
+    if (A1 <= 0 || A2 <= 0) return null;
+    const r1 = Math.sqrt(A1), r2 = Math.sqrt(A2);
+    return { x: x0, y: y0, major: Math.max(r1, r2), minor: Math.min(r1, r2), F0 };
+  }
+  function robustEllipse(pts) {
+    let cur = pts, C = null;
+    for (let it = 0; it < 5; it++) {
+      C = fitConic(cur); if (!C) return null;
+      const res = pts.map(p => conicDist(C, p[0], p[1]));
+      const srt = [...res].sort((a, b) => a - b), med = srt[srt.length >> 1];
+      const thr = Math.max(1.0, med * 3);
+      const nxt = pts.filter((p, i) => res[i] < thr);
+      if (nxt.length === cur.length) break;
+      cur = nxt;
+      if (cur.length < 20) return null;
+    }
+    C = fitConic(cur); if (!C) return null;
+    let ss = 0; for (const p of cur) ss += conicDist(C, p[0], p[1]) ** 2;
+    return { C, rms: Math.sqrt(ss / cur.length), inliers: cur.length / pts.length };
+  }
+
+  // ---------------- pixel classification ----------------
+  // 1 = red, 2 = green
+  function classify(data, n) {
+    const cls = new Uint8Array(n);
+    let lum = 0;
+    for (let i = 0, j = 0; i < n; i++, j += 4) {
+      const r = data[j], gg = data[j + 1], b = data[j + 2];
+      lum += r + gg + b;
+      const mx = r > gg ? (r > b ? r : b) : (gg > b ? gg : b), mn = r < gg ? (r < b ? r : b) : (gg < b ? gg : b);
+      const dl = mx - mn;
+      if (mx < 34 || dl < 20 || dl < 0.27 * mx) continue;
+      let h;
+      if (mx === r) h = 60 * ((gg - b) / dl); else if (mx === gg) h = 60 * ((b - r) / dl + 2); else h = 60 * ((r - gg) / dl + 4);
+      if (h < 0) h += 360;
+      if ((h <= 26 || h >= 328) && dl >= 0.38 * mx && mx >= 55) cls[i] = 1;
+      else if (h >= 72 && h <= 178) cls[i] = 2;
+    }
+    return { cls, lum: lum / (3 * n) };
+  }
+  function dilate(m, w, h) {
+    const o = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x; if (!m[i]) continue;
+      for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < w) o[yy * w + xx] = 1; } }
+    }
+    return o;
+  }
+  // 8-connected labelling of a binary mask
+  function labelCC(m, w, h) {
+    const lab = new Int32Array(w * h), comps = [], stack = new Int32Array(w * h);
+    let id = 0;
+    for (let s = 0; s < w * h; s++) {
+      if (!m[s] || lab[s]) continue;
+      id++;
+      const c = { id, n: 0, x0: w, y0: h, x1: 0, y1: 0, sx: 0, sy: 0 };
+      let sp = 0; stack[sp++] = s; lab[s] = id;
+      while (sp) {
+        const i = stack[--sp], x = i % w, y = (i - x) / w;
+        c.n++; c.sx += x; c.sy += y;
+        if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+        for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue; const k = yy * w + xx; if (m[k] && !lab[k]) { lab[k] = id; stack[sp++] = k; } } }
+      }
+      comps.push(c);
+    }
+    return { lab, comps };
+  }
+  function boxBlur(src, w, h, r) {
+    const tmp = new Float32Array(w * h), out = new Float32Array(w * h), k = 2 * r + 1;
+    for (let y = 0; y < h; y++) { let acc = 0; const o = y * w;
+      for (let x = -r; x <= r; x++) acc += src[o + Math.min(w - 1, Math.max(0, x))];
+      for (let x = 0; x < w; x++) { tmp[o + x] = acc / k; acc += src[o + Math.min(w - 1, x + r + 1)] - src[o + Math.max(0, x - r)]; } }
+    for (let x = 0; x < w; x++) { let acc = 0;
+      for (let y = -r; y <= r; y++) acc += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+      for (let y = 0; y < h; y++) { out[y * w + x] = acc / k; acc += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x]; } }
+    return out;
+  }
+  function makeMaps(cls, w, h) {
+    const red = new Float32Array(w * h), grn = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) { if (cls[i] === 1) red[i] = 1; else if (cls[i] === 2) grn[i] = 1; }
+    return { red: boxBlur(red, w, h, 1), grn: boxBlur(grn, w, h, 1), w, h };
+  }
+  function bil(map, w, h, x, y) {
+    x -= 0.5; y -= 0.5;
+    const x0 = Math.floor(x), y0 = Math.floor(y);
+    if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) return -1;
+    const fx = x - x0, fy = y - y0, i = y0 * w + x0;
+    return (map[i] * (1 - fx) + map[i + 1] * fx) * (1 - fy) + (map[i + w] * (1 - fx) + map[i + w + 1] * fx) * fy;
+  }
+
+  // ---------------- board-model sample points ----------------
+  const SAMPLES = (() => {
+    const s = [];
+    const rings = [[3.2, 'B'], [10.5, 'O'], [13.6, 'O'], [19.5, 'N'], [94, 'N'], [101.3, 'R'], [104.7, 'R'], [112, 'N'], [157, 'N'], [164.3, 'R'], [167.7, 'R'], [175, 'N']];
+    for (const [r, k] of rings) {
+      if (k === 'B' || k === 'O') { for (let i = 0; i < 12; i++) { const a = i * 30 * RAD; s.push([r * Math.sin(a), r * Math.cos(a), k === 'B' ? 1 : 2, 1.2]); } continue; }
+      for (let seg = 0; seg < 20; seg++) for (const off of [-5.5, -2.7, 0, 2.7, 5.5]) {
+        const a = (seg * 18 + off) * RAD, col = k === 'R' ? (seg % 2 === 0 ? 1 : 2) : 0;
+        s.push([r * Math.sin(a), r * Math.cos(a), col, col ? 1 : 0.5]);
+      }
+    }
+    return s;
+  })();
+  const COLOR_SAMPLES = SAMPLES.filter(p => p[2] && Math.hypot(p[0], p[1]) > 90);
+
+  function matchScore(H, maps, samples = SAMPLES) {
+    const { red, grn, w, h } = maps;
+    let sc = 0, tot = 0;
+    for (const [X, Y, c, wt] of samples) {
+      const [u, v] = H3.apply(H, X, Y);
+      tot += wt;
+      const pr = bil(red, w, h, u, v); if (pr < 0) continue;
+      const pg = bil(grn, w, h, u, v);
+      sc += wt * (c === 1 ? pr - 0.5 * pg : c === 2 ? pg - 0.5 * pr : 1 - pr - pg);
+    }
+    return sc / tot;
+  }
+  function refine(H, maps, steps = [3, 1.5, 0.75, 0.35]) {
+    let pts = refPts(H), best = matchScore(H, maps), bestH = H;
+    for (const st of steps) {
+      for (let pass = 0; pass < 6; pass++) {
+        let improved = false;
+        for (let k = 0; k < 8; k++) for (const sg of [1, -1]) {
+          const cand = pts.map(p => p.slice());
+          cand[k >> 1][k & 1] += sg * st;
+          const Hc = H3.from4(REF, cand); if (!Hc) continue;
+          const sc = matchScore(Hc, maps);
+          if (sc > best + 1e-6) { best = sc; bestH = Hc; pts = cand; improved = true; break; }
+        }
+        if (!improved) break;
+      }
+    }
+    return { H: bestH, score: best };
+  }
+
+  // ---------------- camera pose from homography ----------------
+  function pose(H, w, h) {
+    const cx = w / 2, cy = h / 2;
+    const Hc = H3.mul(H3.T(-cx, -cy), H);
+    const h11 = Hc[0], h21 = Hc[3], h31 = Hc[6], h12 = Hc[1], h22 = Hc[4], h32 = Hc[7];
+    const a1 = h11 * h12 + h21 * h22, b1 = h31 * h32, a2 = h11 * h11 + h21 * h21 - h12 * h12 - h22 * h22, b2 = h31 * h31 - h32 * h32;
+    const wv = -(a1 * b1 + a2 * b2) / (a1 * a1 + a2 * a2 || 1e-12);
+    const fDef = 0.8 * Math.max(w, h);
+    let f = wv > 0 ? 1 / Math.sqrt(wv) : fDef;
+    if (!(f > 0.55 * Math.max(w, h) && f < 1.5 * Math.max(w, h))) f = fDef;
+    const col = j => [Hc[j] / f, Hc[3 + j] / f, Hc[6 + j]];
+    let r1 = col(0), r2 = col(1), t = col(2);
+    const lam = 2 / (Math.hypot(...r1) + Math.hypot(...r2));
+    r1 = r1.map(v => v * lam); r2 = r2.map(v => v * lam); t = t.map(v => v * lam);
+    if (t[2] < 0) { r1 = r1.map(v => -v); r2 = r2.map(v => -v); t = t.map(v => -v); }
+    const r3 = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]];
+    // camera centre in board coords: C = -R^T t
+    const C = [0, 1, 2].map(i => -([r1, r2, r3][i][0] * t[0] + [r1, r2, r3][i][1] * t[1] + [r1, r2, r3][i][2] * t[2]));
+    if (C[2] < 0) { /* degenerate sign; camera must be in front of the board */ C[0] = -C[0]; C[1] = -C[1]; C[2] = -C[2]; }
+    const az = Math.atan2(C[0], C[2]) / RAD, el = Math.atan2(C[1], Math.hypot(C[0], C[2])) / RAD;
+    const tilt = Math.acos(Math.min(1, C[2] / Math.hypot(...C))) / RAD;
+    function project(X, Y, Z) {
+      const x = r1[0] * X + r2[0] * Y + r3[0] * Z + t[0], y = r1[1] * X + r2[1] * Y + r3[1] * Z + t[1], z = r1[2] * X + r2[2] * Y + r3[2] * Z + t[2];
+      return [f * x / z + cx, f * y / z + cy];
+    }
+    return { f, az, el, tilt, dist: Math.hypot(...C), project };
+  }
+
+  // ---------------- automatic board detection ----------------
+  function detect(img) {
+    const { data, width: w, height: h } = img;
+    const n = w * h, md = Math.min(w, h);
+    const { cls, lum } = classify(data, n);
+    const mask = new Uint8Array(n); for (let i = 0; i < n; i++) mask[i] = cls[i] ? 1 : 0;
+    const { lab, comps } = labelCC(dilate(mask, w, h), w, h);
+    const ringC = comps.filter(c => {
+      const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
+      return bw > 0.07 * md && bh > 0.07 * md && c.n / (bw * bh) < 0.5 && bw / bh < 6 && bh / bw < 6 && c.n > 120;
+    }).sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0));
+    if (!ringC.length) return { ok: false, reason: lum < 45 ? 'dark' : 'noboard', lum };
+    // prefer the biggest ring that contains a concentric inner ring (treble)
+    let ring = ringC[0];
+    for (const c of ringC) {
+      const cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2, sz = c.x1 - c.x0;
+      const inner = ringC.find(o => o !== c && Math.abs((o.x0 + o.x1) / 2 - cx) < 0.12 * sz && Math.abs((o.y0 + o.y1) / 2 - cy) < 0.12 * sz && (o.x1 - o.x0) / sz > 0.5 && (o.x1 - o.x0) / sz < 0.75);
+      if (inner) { ring = c; break; }
+    }
+    // outer edge points by angular scan
+    const cx = (ring.x0 + ring.x1 + 1) / 2, cy = (ring.y0 + ring.y1 + 1) / 2;
+    const NB = 360, best = new Float64Array(NB).fill(-1), bx = new Float64Array(NB), by = new Float64Array(NB);
+    for (let y = ring.y0; y <= ring.y1; y++) for (let x = ring.x0; x <= ring.x1; x++) {
+      const i = y * w + x; if (lab[i] !== ring.id || !mask[i]) continue;
+      const dx = x + 0.5 - cx, dy = y + 0.5 - cy, d2 = dx * dx + dy * dy;
+      const b = Math.floor((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI) * NB) % NB;
+      if (d2 > best[b]) { best[b] = d2; bx[b] = x + 0.5; by[b] = y + 0.5; }
+    }
+    const pts = [];
+    for (let b = 0; b < NB; b++) if (best[b] > 0) {
+      const dx = bx[b] - cx, dy = by[b] - cy, d = Math.sqrt(best[b]);
+      pts.push([bx[b] + 0.5 * dx / d, by[b] + 0.5 * dy / d]);
+    }
+    if (pts.length < 120) return { ok: false, reason: 'partial', lum };
+    const fit = robustEllipse(pts);
+    if (!fit) return { ok: false, reason: 'noboard', lum };
+    const E = ellipseOf(fit.C);
+    if (!E || E.minor / E.major < 0.22 || fit.rms > 3) return { ok: false, reason: 'noboard', lum };
+
+    // bull centre
+    const [a, b2, c, d, e, f] = fit.C;
+    const rho = (x, y) => (a * (x - E.x) ** 2 + b2 * (x - E.x) * (y - E.y) + c * (y - E.y) ** 2) / -E.F0;
+    let bxs = 0, bys = 0, bn = 0;
+    const rx = Math.ceil(E.major * 0.2);
+    for (let y = Math.max(0, Math.floor(E.y - rx)); y < Math.min(h, E.y + rx); y++) for (let x = Math.max(0, Math.floor(E.x - rx)); x < Math.min(w, E.x + rx); x++) {
+      if (!cls[y * w + x]) continue;
+      if (rho(x + 0.5, y + 0.5) < 0.16 * 0.16) { bxs += x + 0.5; bys += y + 0.5; bn++; }
+    }
+    let bull = [E.x, E.y];
+    const expected = 0.0087 * Math.PI * E.major * E.minor;
+    if (bn > 0.25 * expected) {
+      bull = [bxs / bn, bys / bn];
+      // second pass around the first estimate
+      let sx = 0, sy = 0, sn = 0;
+      for (let y = Math.max(0, Math.floor(bull[1] - rx)); y < Math.min(h, bull[1] + rx); y++) for (let x = Math.max(0, Math.floor(bull[0] - rx)); x < Math.min(w, bull[0] + rx); x++) {
+        if (!cls[y * w + x]) continue;
+        const px = x + 0.5 - bull[0] + E.x, py = y + 0.5 - bull[1] + E.y;
+        if (rho(px, py) < 0.125 * 0.125) { sx += x + 0.5; sy += y + 0.5; sn++; }
+      }
+      if (sn > 0.25 * expected) bull = [sx / sn, sy / sn];
+    }
+
+    // projective rectification using pole/polar: vanishing line = C * bull
+    const s = E.major, T = [s, 0, E.x, 0, s, E.y, 0, 0, 1];
+    const Cm = [a, b2 / 2, d / 2, b2 / 2, c, e / 2, d / 2, e / 2, f];
+    const Tt = [T[0], T[3], T[6], T[1], T[4], T[7], T[2], T[5], T[8]];
+    const Cn = H3.mul(Tt, H3.mul(Cm, T));
+    const bn2 = [(bull[0] - E.x) / s, (bull[1] - E.y) / s, 1];
+    let l = [0, 1, 2].map(i => Cn[i * 3] * bn2[0] + Cn[i * 3 + 1] * bn2[1] + Cn[i * 3 + 2] * bn2[2]);
+    l = l.map(v => v / l[2]);
+    const Hpi = [1, 0, 0, 0, 1, 0, -l[0], -l[1], 1]; // inverse of [[1,0,0],[0,1,0],[l1,l2,1]]
+    const Hpit = [Hpi[0], Hpi[3], Hpi[6], Hpi[1], Hpi[4], Hpi[7], Hpi[2], Hpi[5], Hpi[8]];
+    const Ca = H3.mul(Hpit, H3.mul(Cn, Hpi)); // conic in affine-rectified frame
+    const Q = [Ca[0], Ca[1], Ca[3], Ca[4]], q = [Ca[2], Ca[5]], sc0 = Ca[8];
+    const dq = Q[0] * Q[3] - Q[1] * Q[2];
+    const c0 = [-(Q[3] * q[0] - Q[1] * q[1]) / dq, -(-Q[2] * q[0] + Q[0] * q[1]) / dq];
+    const k = Q[0] * c0[0] * c0[0] + 2 * Q[1] * c0[0] * c0[1] + Q[3] * c0[1] * c0[1] - sc0;
+    const P = Q.map(v => v / k);
+    // P^-1/2 via eigen decomposition (2x2 symmetric)
+    const tr = P[0] + P[3], dtm = Math.sqrt((P[0] - P[3]) ** 2 + 4 * P[1] * P[1]);
+    const L1 = (tr + dtm) / 2, L2 = (tr - dtm) / 2;
+    if (!(L1 > 0 && L2 > 0)) return { ok: false, reason: 'noboard', lum };
+    let v1 = Math.abs(P[1]) > 1e-12 ? [L1 - P[3], P[1]] : (P[0] >= P[3] ? [1, 0] : [0, 1]);
+    const nv = Math.hypot(...v1); v1 = [v1[0] / nv, v1[1] / nv];
+    const v2 = [-v1[1], v1[0]];
+    const i1 = 1 / Math.sqrt(L1), i2 = 1 / Math.sqrt(L2);
+    const Ph = [i1 * v1[0] * v1[0] + i2 * v2[0] * v2[0], i1 * v1[0] * v1[1] + i2 * v2[0] * v2[1], 0, 0];
+    Ph[2] = Ph[1]; Ph[3] = i1 * v1[1] * v1[1] + i2 * v2[1] * v2[1];
+    const base = H3.mul(T, Hpi);
+    const Hof = th => {
+      const cs = Math.cos(th * RAD), sn = Math.sin(th * RAD);
+      // M = Ph * Rot(th) * diag(1,-1) / 170
+      const R00 = cs, R01 = sn, R10 = sn, R11 = -cs; // Rot*F
+      const M = [(Ph[0] * R00 + Ph[1] * R10) / 170, (Ph[0] * R01 + Ph[1] * R11) / 170, (Ph[2] * R00 + Ph[3] * R10) / 170, (Ph[2] * R01 + Ph[3] * R11) / 170];
+      return H3.mul(base, [M[0], M[1], c0[0], M[2], M[3], c0[1], 0, 0, 1]);
+    };
+    // rotation: colour pattern repeats every 36 deg; choose the candidate with 20 on top
+    const maps = makeMaps(cls, w, h);
+    const scores = [];
+    for (let th = 0; th < 36; th += 1) scores.push([th, matchScore(Hof(th), maps, COLOR_SAMPLES)]);
+    scores.sort((p, q2) => q2[1] - p[1]);
+    let th0 = scores[0][0];
+    for (let dt = -0.8; dt <= 0.8; dt += 0.2) { const sc = matchScore(Hof(th0 + dt), maps, COLOR_SAMPLES); if (sc > scores[0][1]) { scores[0][1] = sc; th0 = th0 + dt; } }
+    let bestH = null, bestUp = -Infinity;
+    for (let kk = 0; kk < 10; kk++) {
+      const H = Hof(th0 + kk * 36);
+      const c00 = H3.apply(H, 0, 0), top = H3.apply(H, 0, 120);
+      const up = -(top[1] - c00[1]) / Math.hypot(top[0] - c00[0], top[1] - c00[1]);
+      if (up > bestUp) { bestUp = up; bestH = H; }
+    }
+    const rf = refine(bestH, maps);
+    return { ok: true, H: rf.H, score: rf.score, colorScore: matchScore(rf.H, maps, COLOR_SAMPLES), ellipse: E, rms: fit.rms, lum, w, h, maps };
+  }
+
+  // quality checks for user feedback (H in frame coords of size w x h)
+  function assess(H, w, h, score, lum) {
+    const P = pose(H, w, h);
+    const ring = [];
+    for (let k = 0; k < 36; k++) { const a = k * 10 * RAD; ring.push(H3.apply(H, 226 * Math.sin(a), 226 * Math.cos(a))); }
+    const inFrame = ring.every(([x, y]) => x > 2 && y > 2 && x < w - 2 && y < h - 2);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const [x, y] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const size = Math.max(x1 - x0, y1 - y0) / Math.min(w, h);
+    const side = Math.abs(P.az), view = P.tilt;
+    const checks = [
+      { id: 'board', ok: score > 0.5, warn: score > 0.35, label: 'Tábla', value: score > 0.5 ? 'Megvan' : 'Bizonytalan' },
+      { id: 'angle', ok: view >= 28 && view <= 62, warn: view >= 18 && view <= 70, label: 'Szög', value: Math.round(view) + '°', hint: view < 28 ? 'Fordítsd jobban oldalra, kb. 45°-ra' : view > 62 ? 'Túl oldalról nézi, fordítsd a tábla felé' : '' },
+      { id: 'height', ok: P.el <= 12 && P.el >= -35, warn: P.el <= 25 && P.el >= -50, label: 'Magasság', value: (P.el > 0 ? '+' : '') + Math.round(P.el) + '°', hint: P.el > 12 ? 'Engedd lejjebb, a tábla közepéig vagy kicsit alá' : P.el < -35 ? 'Emeld feljebb a telefont' : '' },
+      { id: 'size', ok: size > 0.42 && inFrame, warn: size > 0.3 && inFrame, label: 'Méret', value: !inFrame ? 'Kilóg' : Math.round(size * 100) + '%', hint: !inFrame ? 'A tábla kilóg, vidd hátrébb a telefont' : size <= 0.42 ? 'Vidd közelebb a telefont vagy nagyíts' : '' },
+      { id: 'light', ok: lum > 55 && lum < 225, warn: lum > 38, label: 'Fény', value: lum < 55 ? 'Kevés' : lum > 225 ? 'Túl erős' : 'Jó', hint: lum <= 55 ? 'Kapcsolj több fényt vagy a zseblámpát' : '' },
+    ];
+    return { pose: P, checks, ok: checks.every(c => c.warn) && checks[0].ok };
+  }
+
+  // ---------------- dart detector ----------------
+  class Detector {
+    constructor(video, onEvent) {
+      this.v = video; this.cb = onEvent || (() => {});
+      this.lo = document.createElement('canvas'); this.loX = this.lo.getContext('2d', { willReadFrequently: true });
+      this.hi = document.createElement('canvas'); this.hiX = this.hi.getContext('2d', { willReadFrequently: true });
+      this.mode = 'off'; this.cal = null; this.noise = 12; this.motion = 0; this.debug = {};
+      this.reset();
+    }
+    reset() { this.prev = null; this.ref = null; this.quiet = 0; this.dirty = false; this.bigFrames = 0; this.person = false; this.darts = []; this.needBase = true; this.lastSeen = 0; }
+    setCalib(H, vw, vh) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let k = 0; k < 72; k++) { const a = k * 5 * RAD; const [u, v] = H3.apply(H, 228 * Math.sin(a), 228 * Math.cos(a)); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+      const bw = x1 - x0, bh = y1 - y0, m = 0.24;
+      const rx = Math.max(0, Math.floor(x0 - m * bw)), ry = Math.max(0, Math.floor(y0 - m * bh));
+      const rx1 = Math.min(vw, Math.ceil(x1 + m * bw)), ry1 = Math.min(vh, Math.ceil(y1 + m * bh));
+      const roi = { x: rx, y: ry, w: rx1 - rx, h: ry1 - ry };
+      const sLo = Math.min(1, 260 / Math.max(roi.w, roi.h)), sHi = Math.min(1, 820 / Math.max(roi.w, roi.h));
+      this.lo.width = Math.max(8, Math.round(roi.w * sLo)); this.lo.height = Math.max(8, Math.round(roi.h * sLo));
+      this.hi.width = Math.max(8, Math.round(roi.w * sHi)); this.hi.height = Math.max(8, Math.round(roi.h * sHi));
+      const sxh = this.hi.width / roi.w, syh = this.hi.height / roi.h;
+      const Hhi = H3.mul([sxh, 0, 0, 0, syh, 0, 0, 0, 1], H3.mul(H3.T(-roi.x, -roi.y), H));
+      let area = 0; const poly = [];
+      for (let k = 0; k < 72; k++) { const a = k * 5 * RAD; poly.push(H3.apply(Hhi, 170 * Math.sin(a), 170 * Math.cos(a))); }
+      for (let k = 0; k < poly.length; k++) { const p = poly[k], q = poly[(k + 1) % poly.length]; area += p[0] * q[1] - q[0] * p[1]; }
+      area = Math.abs(area) / 2;
+      this.cal = { H, Hi: H3.inv(H), vw, vh, roi, sxh, syh, Hhi, Hhii: H3.inv(Hhi), disk: area, pose: pose(H, vw, vh) };
+      this.minA = Math.max(28, 0.0022 * area); this.maxA = 0.13 * area;
+      this.reset();
+    }
+    clearCalib() { this.cal = null; this.reset(); }
+    setMode(m) { if (m !== this.mode) { this.mode = m; this.quiet = 0; } }
+    newTurn() { this.darts = []; this.person = false; this.bigFrames = 0; }
+    popDart() { this.darts.pop(); }
+    grab(cv, cx) { const r = this.cal.roi; cx.drawImage(this.v, r.x, r.y, r.w, r.h, 0, 0, cv.width, cv.height); return cx.getImageData(0, 0, cv.width, cv.height).data; }
+    tick() {
+      if (!this.cal || this.mode === 'off' || this.v.readyState < 2) return;
+      const d = this.grab(this.lo, this.loX), n = this.lo.width * this.lo.height;
+      let frac = 0;
+      if (this.prev) {
+        const thr = Math.max(42, this.noise * 4.5);
+        let ch = 0; const hist = new Uint32Array(64);
+        for (let j = 0; j < d.length; j += 4) {
+          const v = Math.abs(d[j] - this.prev[j]) + Math.abs(d[j + 1] - this.prev[j + 1]) + Math.abs(d[j + 2] - this.prev[j + 2]);
+          if (v > thr) ch++;
+          hist[v > 63 ? 63 : v]++;
+        }
+        let acc = 0, med = 0; for (; med < 64; med++) { acc += hist[med]; if (acc >= n / 2) break; }
+        frac = ch / n;
+        if (frac < 0.01) this.noise = this.noise * 0.95 + Math.max(4, med * 1.5) * 0.05;
+      }
+      this.prev = d; this.motion = frac;
+      if (frac > 0.0022) { this.quiet = 0; this.dirty = true; if (frac > 0.03) this.bigFrames++; }
+      else this.quiet++;
+      if (this.bigFrames >= 4) this.person = true;
+      if (this.quiet === 4) {
+        if (this.needBase || !this.ref) { this.ref = this.grab(this.hi, this.hiX); this.needBase = false; this.dirty = false; this.bigFrames = 0; this.person = false; return; }
+        if (this.dirty) { this.dirty = false; this.evaluate(); }
+      }
+      if (this.quiet > 0 && this.quiet % 45 === 0 && this.ref) this.drift();
+    }
+    gain(cur, ref) {
+      const rs = [];
+      for (let j = 0; j < cur.length; j += 4 * 37) rs.push((cur[j] + cur[j + 1] + cur[j + 2] + 12) / (ref[j] + ref[j + 1] + ref[j + 2] + 12));
+      rs.sort((a, b) => a - b);
+      return Math.min(1.6, Math.max(0.6, rs[rs.length >> 1] || 1));
+    }
+    // change map; pixels that only got uniformly darker (shadows) are suppressed
+    diffMap(cur, ref, g) {
+      const n = cur.length >> 2, D = new Uint16Array(n);
+      for (let i = 0, j = 0; i < n; i++, j += 4) {
+        const r0 = g * ref[j], g0 = g * ref[j + 1], b0 = g * ref[j + 2], r1 = cur[j], g1 = cur[j + 1], b1 = cur[j + 2];
+        let d = Math.abs(r1 - r0) + Math.abs(g1 - g0) + Math.abs(b1 - b0);
+        if (d > 24) {
+          const rr = r0 * r0 + g0 * g0 + b0 * b0;
+          if (rr > 2500) {
+            const k = (r1 * r0 + g1 * g0 + b1 * b0) / rr;
+            if (k > 0.25 && k < 0.97) {
+              const res = Math.abs(r1 - k * r0) + Math.abs(g1 - k * g0) + Math.abs(b1 - k * b0);
+              if (res < Math.max(14, 0.08 * k * (r0 + g0 + b0))) d *= 0.15;
+            }
+          }
+        }
+        D[i] = d;
+      }
+      return D;
+    }
+    // hysteresis segmentation of the change map
+    segment(D) {
+      const w = this.hi.width, h = this.hi.height, n = w * h;
+      // robust noise level of the change map itself (most pixels did not change)
+      const hist = new Uint32Array(256);
+      for (let i = 0; i < n; i += 3) hist[D[i] > 255 ? 255 : D[i]]++;
+      let acc = 0, med = 0; const half = Math.ceil(n / 3) / 2;
+      for (; med < 255; med++) { acc += hist[med]; if (acc >= half) break; }
+      this.dmed = Math.max(2, med);
+      const th = Math.max(62, this.dmed * 7), tl = Math.max(30, this.dmed * 3.5);
+      const lab = new Int32Array(n), stack = new Int32Array(n), pix = new Int32Array(n);
+      const comps = []; let id = 0, pp = 0, area = 0;
+      for (let s = 0; s < n; s++) {
+        if (D[s] <= th || lab[s]) continue;
+        id++; const c = { id, start: pp, n: 0, x0: w, y0: h, x1: 0, y1: 0 };
+        let sp = 0; stack[sp++] = s; lab[s] = id;
+        while (sp) {
+          const i = stack[--sp], x = i % w, y = (i - x) / w;
+          pix[pp++] = i; c.n++;
+          if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+          for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue;
+            for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue; const k = yy * w + xx; if (!lab[k] && D[k] > tl) { lab[k] = id; stack[sp++] = k; } } }
+        }
+        if (c.n >= 10) { comps.push(c); area += c.n; }
+      }
+      comps.sort((a, b) => b.n - a.n);
+      return { comps, pix, area, w, h };
+    }
+    locate(seg, D) {
+      const { comps, pix, w } = seg;
+      const main = comps[0]; if (!main) return null;
+      const grp = [main], pad = 14;
+      for (const c of comps.slice(1)) {
+        if (c.n < 12) continue;
+        if (c.x0 <= main.x1 + pad && c.x1 >= main.x0 - pad && c.y0 <= main.y1 + pad && c.y1 >= main.y0 - pad) grp.push(c);
+      }
+      const P = [];
+      for (const c of grp) for (let k = c.start; k < c.start + c.n; k++) P.push(pix[k]);
+      const n = P.length;
+      // weighted PCA (strong changes = dart body) for the shaft axis
+      let sw = 0, mx = 0, my = 0;
+      for (const i of P) { const x = i % w, wt = Math.min(D[i], 300); sw += wt; mx += wt * (x + 0.5); my += wt * ((i - x) / w + 0.5); }
+      mx /= sw; my /= sw;
+      let cxx = 0, cxy = 0, cyy = 0;
+      for (const i of P) { const x = i % w, wt = Math.min(D[i], 300), dx = x + 0.5 - mx, dy = (i - x) / w + 0.5 - my; cxx += wt * dx * dx; cxy += wt * dx * dy; cyy += wt * dy * dy; }
+      cxx /= sw; cxy /= sw; cyy /= sw;
+      const tr = cxx + cyy, dt = Math.sqrt((cxx - cyy) ** 2 + 4 * cxy * cxy), l1 = (tr + dt) / 2, l2 = Math.max(1e-6, (tr - dt) / 2);
+      let ax = Math.abs(cxy) > 1e-9 ? [l1 - cyy, cxy] : (cxx >= cyy ? [1, 0] : [0, 1]);
+      const na = Math.hypot(...ax); ax = [ax[0] / na, ax[1] / na];
+      // model direction of the dart shaft (tip -> tail) from the camera pose
+      const cal = this.cal;
+      const vc = [cal.roi.x + mx / cal.sxh, cal.roi.y + my / cal.syh];
+      const bp = H3.apply(cal.Hi, vc[0], vc[1]);
+      const p0 = cal.pose.project(bp[0], bp[1], 0), p1 = cal.pose.project(bp[0], bp[1], 60);
+      let md = [(p1[0] - p0[0]) * cal.sxh, (p1[1] - p0[1]) * cal.syh];
+      const nm = Math.hypot(...md) || 1; md = [md[0] / nm, md[1] / nm];
+      const elong = Math.sqrt(l1 / l2);
+      const dir = elong > 2.2 ? (ax[0] * md[0] + ax[1] * md[1] >= 0 ? ax : [-ax[0], -ax[1]]) : md;
+      // ridge tracking: start on the dart body and walk along the shaft towards the tip
+      const pxmm = nm / 60, hh = this.hi.height, lowT = Math.max(26, this.dmed * 4.5);
+      const S = (x, y) => {
+        x -= 0.5; y -= 0.5; const x0 = Math.floor(x), y0 = Math.floor(y);
+        if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= hh - 1) return 0;
+        const fx = x - x0, fy = y - y0, i = y0 * w + x0;
+        return (D[i] * (1 - fx) + D[i + 1] * fx) * (1 - fy) + (D[i + w] * (1 - fx) + D[i + w + 1] * fx) * fy;
+      };
+      const th = Math.max(62, this.dmed * 7);
+      // most tip-ward cluster of strong change pixels near the axis
+      const half = Math.max(4, Math.min(12, 2.2 * Math.sqrt(l2)));
+      const Q = [];
+      for (const i of P) {
+        if (D[i] <= th) continue;
+        const xx = i % w, px = xx + 0.5 - mx, py = (i - xx) / w + 0.5 - my;
+        const along = px * dir[0] + py * dir[1], perp = -px * dir[1] + py * dir[0];
+        if (Math.abs(perp) <= half) Q.push([along, perp]);
+      }
+      if (Q.length < 5) return null;
+      Q.sort((q1, q2) => q1[0] - q2[0]);
+      let k0 = 0;
+      for (let k = 0; k < Q.length; k++) { let c = 0; for (let m = k; m < Q.length && Q[m][0] < Q[k][0] + 2; m++) c++; if (c >= 3) { k0 = k; break; } }
+      const d = [-dir[0], -dir[1]], nv = [-d[1], d[0]];
+      // start inside the barrel and walk the ridge towards the tip
+      let pa = 0, pn = 0;
+      for (let k = k0; k < Q.length && Q[k][0] < Q[k0][0] + 6; k++) { pa += Q[k][1]; pn++; }
+      const needle = 23 * pxmm, sa = Q[k0][0] + 6 + needle, sp = pa / pn;
+      let x = mx + dir[0] * sa - dir[1] * sp, y = my + dir[1] * sa + dir[0] * sp, gap = 0, steps = 0, B = 0, last = 0;
+      const prof = [], path = [], maxSteps = Math.ceil(6 + 2 * needle + 14);
+      const thrOf = () => B ? Math.max(lowT * 1.6, 0.22 * B) : lowT;
+      for (; steps < maxSteps; steps++) {
+        x += d[0]; y += d[1];
+        let bo = 0, bv = -1;
+        for (let o = -1.5; o <= 1.501; o += 0.5) { const v = S(x + nv[0] * o, y + nv[1] * o) + 0.5 * (S(x + nv[0] * (o - 0.7), y + nv[1] * (o - 0.7)) + S(x + nv[0] * (o + 0.7), y + nv[1] * (o + 0.7))); if (v > bv) { bv = v; bo = o; } }
+        const v = bv / 2;
+        prof.push(v); path.push([x + nv[0] * bo, y + nv[1] * bo]);
+        if (prof.length === 5) B = [...prof].sort((p1, p2) => p1 - p2)[2];
+        if (v > thrOf()) { x += nv[0] * bo * 0.6; y += nv[1] * bo * 0.6; gap = 0; last = prof.length - 1; }
+        else if (++gap > 2) break;
+      }
+      const thr = thrOf();
+      // an isolated hit after a gap is noise, not the point
+      while (last > 1 && prof[last - 1] <= thr) { last--; while (last > 0 && prof[last] <= thr) last--; }
+      let [tx, ty] = path[last] || [mx, my];
+      if (last + 1 < prof.length) { // sub-pixel edge
+        const loc = prof.slice(Math.max(0, last - 3), last + 1).sort((p1, p2) => p1 - p2)[1] || prof[last];
+        const hv = Math.max(thr, 0.5 * loc), a1 = prof[last], a2 = prof[last + 1];
+        const fr = a1 > hv && a1 > a2 ? Math.min(1, (a1 - hv) / (a1 - a2)) : 0;
+        tx += d[0] * fr; ty += d[1] * fr;
+      }
+      // is the end the barrel front (point not visible) or the steel point itself?
+      const widthAt = (cx2, cy2) => {
+        const vals = []; let pk = 0;
+        for (let o = -6; o <= 6.001; o += 0.5) { const v = S(cx2 + nv[0] * o, cy2 + nv[1] * o); vals.push(v); if (v > pk) pk = v; }
+        const lim = Math.max(thr * 0.7, 0.3 * pk); let lo = -1, hi = -1;
+        vals.forEach((v, i) => { if (v > lim) { if (lo < 0) lo = i; hi = i; } });
+        return lo < 0 ? 0 : (hi - lo + 1) * 0.5;
+      };
+      // find the barrel front (width drop) and decide how much of the steel point was seen
+      const wid = path.slice(0, last + 1).map(p2 => widthAt(p2[0], p2[1]));
+      const sm = wid.map((v, k) => [wid[Math.max(0, k - 1)], v, wid[Math.min(wid.length - 1, k + 1)]].sort((p1, p2) => p1 - p2)[1]);
+      const wBar = [...sm.slice(0, 4)].sort((p1, p2) => p1 - p2)[Math.min(2, Math.max(0, Math.min(4, sm.length) - 1))] || 0;
+      let F = last;
+      for (let k = 2; k <= last; k++) if (sm[k] < 0.65 * wBar) { F = k; break; }
+      // a blob after the thin point is a shadow / noise, not dart: cut it off
+      let tl2 = last;
+      while (tl2 > F && wid[tl2] > 1.25 * wBar) tl2--;
+      if (tl2 !== last) { last = tl2; [tx, ty] = path[last]; }
+      const thin = last - F;
+      let extra = 0, sure = elong > 2.2;
+      // the walk must reach the most tip-ward strong pixels; otherwise trust those pixels directly
+      const endAlong = (tx - mx) * dir[0] + (ty - my) * dir[1];
+      if (last < 3 || endAlong > Q[k0][0] + 4) {
+        tx = mx + dir[0] * Q[k0][0] - dir[1] * sp; ty = my + dir[1] * Q[k0][0] + dir[0] * sp; sure = false;
+        last = F = 0;
+      }
+      // only trust the width test when barrel and point are clearly separable at this resolution
+      const latPx = cal.sxh * cal.pose.f / Math.max(300, cal.pose.dist), needlePx = 2.3 * latPx + 1.2;
+      const decidable = wBar >= 1.6 * needlePx;
+      if (sure && decidable && path[F] && thin < 0.6 * needle) {
+        extra = needle - thin; tx = path[F][0] + d[0] * needle; ty = path[F][1] + d[1] * needle;
+      }
+      this.debug.ridge = { steps, last, F, thin, decidable, latPx: +latPx.toFixed(2), B: Math.round(B), thr: Math.round(thr), wBar, wid: wid.join(','), sm: sm.join(','), extra: +extra.toFixed(1) };
+      this.debug.prof = prof.map(Math.round);
+      const b = H3.apply(cal.Hhii, tx, ty);
+      const idx = [], step = Math.max(1, Math.floor(n / 400));
+      for (let q = 0; q < n; q += step) idx.push(P[q]);
+      this.debug.last = { elong: +elong.toFixed(2), n, pxmm: +pxmm.toFixed(2), dmed: this.dmed, r: this.debug.ridge && { st: this.debug.ridge.steps, last: this.debug.ridge.last, F: this.debug.ridge.F, B: this.debug.ridge.B, wBar: this.debug.ridge.wBar, ex: this.debug.ridge.extra, dec: this.debug.ridge.decidable }, prof: (this.debug.prof || []).join(" ") };
+      if (g.DP_DEBUG) this.debug.dump = { D, w, h: hh, P, tip: [tx, ty], dir, mx, my };
+      return { board: b, tipHi: [tx, ty], tipVideo: [cal.roi.x + tx / cal.sxh, cal.roi.y + ty / cal.syh], area: n, elong, idx, sure };
+    }
+    evaluate() {
+      const cur = this.grab(this.hi, this.hiX);
+      if (!this.ref) { this.ref = cur; return; }
+      const g = this.gain(cur, this.ref);
+      if (this.person) {
+        if (this.mode === 'takeout' || this.darts.length) {
+          if (this.removed(cur)) { this.ref = cur; this.darts = []; this.person = false; this.bigFrames = 0; this.cb({ type: 'takeout' }); return; }
+        }
+        const seg = this.segment(this.diffMap(cur, this.ref, g));
+        if (seg.area < this.maxA) { this.ref = cur; this.person = false; this.bigFrames = 0; this.cb({ type: 'rebase' }); }
+        return;
+      }
+      this.bigFrames = 0;
+      if (this.mode !== 'throw') return;
+      const D = this.diffMap(cur, this.ref, g);
+      const seg = this.segment(D);
+      this.debug.lastArea = seg.area;
+      if (seg.area < this.minA) return;
+      if (seg.area > this.maxA) { this.ref = cur; this.cb({ type: 'rebase', reason: 'light' }); return; }
+      const dt = this.locate(seg, D);
+      if (!dt) return;
+      const before = new Uint8Array(dt.idx.length * 3), after = new Uint8Array(dt.idx.length * 3);
+      dt.idx.forEach((i, k) => { for (let c = 0; c < 3; c++) { before[k * 3 + c] = this.ref[i * 4 + c]; after[k * 3 + c] = cur[i * 4 + c]; } });
+      this.darts.push({ idx: dt.idx, before, after });
+      this.ref = cur;
+      const hit = B.hit(dt.board[0], dt.board[1]);
+      const r = Math.hypot(dt.board[0], dt.board[1]);
+      const conf = r > 260 || !dt.sure ? 0.2 : Math.min(1, B.margin(dt.board[0], dt.board[1]) / 3);
+      this.cb({ type: 'dart', hit, pos: dt.board, video: dt.tipVideo, area: dt.area, conf });
+    }
+    removed(cur) {
+      for (const d of this.darts) {
+        let dB = 0, dA = 0;
+        for (let k = 0; k < d.idx.length; k++) {
+          const j = d.idx[k] * 4;
+          for (let c = 0; c < 3; c++) { dB += Math.abs(cur[j + c] - d.before[k * 3 + c]); dA += Math.abs(cur[j + c] - d.after[k * 3 + c]); }
+        }
+        if (!(dB < dA * 0.75)) return false;
+      }
+      return true;
+    }
+    // slow lighting drift: absorb tiny changes into the reference
+    drift() {
+      if (this.mode === 'off') return;
+      const cur = this.grab(this.hi, this.hiX);
+      const seg = this.segment(this.diffMap(cur, this.ref, this.gain(cur, this.ref)));
+      if (seg.area < this.minA * 0.5) this.ref = cur;
+    }
+  }
+
+  g.Vision = { H3, REF, refPts, detect, assess, pose, refine, matchScore, makeMaps, classify, Detector, SAMPLES };
+})(window);

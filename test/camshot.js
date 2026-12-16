@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+const DIR = '/tmp/claude-0/s/858906244522/scratchpad/shots/v3_';
+(async () => {
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=/tmp/claude-0/s/858906244522/scratchpad/sim/hd.mjpeg'] });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, permissions: ['camera'] });
+  const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(e.message));
+  await p.goto('http://localhost:8765/'); await p.evaluate(() => localStorage.clear()); await p.reload();
+  await p.fill('#pList input[data-i="0"]', 'Anna'); await p.fill('#pList input[data-i="1"]', 'Bence');
+  await p.click('#startBtn');
+  const t0 = Date.now(), at = s => p.waitForTimeout(Math.max(0, s * 1000 - (Date.now() - t0)));
+  await at(11.6); await p.screenshot({ path: DIR + 'cam_2darts.png' });
+  await p.click('.tile[data-i="0"]'); await p.waitForTimeout(400); await p.screenshot({ path: DIR + 'cam_sheet.png' });
+  await p.click('#mult [data-m="3"]'); await p.click('#keys [data-s="20"]'); await p.waitForTimeout(500);
+  await at(14.5); await p.screenshot({ path: DIR + 'cam_3darts.png' });
+  await at(18.7); await p.screenshot({ path: DIR + 'cam_next.png' });
+  console.log(JSON.stringify(await p.evaluate(() => ({ rem: DP.state.remaining, player: DP.state.player, log: DP.log.filter(l => l[1] === 'det').map(l => l[2] + ' ' + l[3]) }))));
+  console.log(errs.join('\n') || 'no errors');
+  await b.close();
+})();

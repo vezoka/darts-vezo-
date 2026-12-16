@@ -1,0 +1,31 @@
+const { chromium, devices } = require('playwright');
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ ...devices['iPhone 13'] , deviceScaleFactor: 1});
+  const p = await ctx.newPage();
+  const errs = [];
+  p.on('pageerror', e => errs.push('pageerror ' + e.message));
+  p.on('console', m => { if (m.type() === 'error') errs.push('console ' + m.text()); });
+  await p.goto('http://localhost:8765/');
+  await p.waitForTimeout(500);
+  const out = '/tmp/claude-0/s/858906244522/scratchpad/shots/';
+  await p.screenshot({ path: out + 'setup.png' });
+  await p.click('#startBtn');
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: out + 'game0.png' });
+  const key = async s => p.click(`#keys [data-s="${s}"]`);
+  const mult = async m => p.click(`#mult [data-m="${m}"]`);
+
+  await mult(3); await key(20); await mult(3); await key(20); await mult(3); await key(20);
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: out + 'game180.png' });
+  let st = await p.evaluate(() => ({ rem: DP.state.remaining, pts: DP.state.turnPts, complete: DP.state.complete, status: DP.status }));
+  console.log(JSON.stringify(st));
+  await p.click('#keys [data-a="next"]'); await p.waitForTimeout(200);
+  await key(5); await mult(2); await key(25); 
+  st = await p.evaluate(() => ({ rem: DP.state.remaining, player: DP.state.player, darts: DP.state.darts }));
+  console.log(JSON.stringify(st));
+  await p.screenshot({ path: out + 'game_p2.png' });
+  console.log(errs.join('\n') || 'no errors');
+  await b.close();
+})();

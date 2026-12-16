@@ -1,0 +1,5 @@
+node_modules/
+*.zip
+dist/
+test/*.png
+skills-for-claude/
