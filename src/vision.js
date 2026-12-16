@@ -408,26 +408,13 @@
   }
 
   // ---------------- dart detector ----------------
-  class Detector {
-    constructor(video, onEvent) {
-      this.v = video; this.cb = onEvent || (() => {});
-      this.lo = document.createElement('canvas'); this.loX = this.lo.getContext('2d', { willReadFrequently: true });
-      this.hi = document.createElement('canvas'); this.hiX = this.hi.getContext('2d', { willReadFrequently: true });
-      this.mode = 'off'; this.cal = null; this.noise = 12; this.motion = 0; this.debug = {};
-      this.reset();
-    }
-    reset() { this.prev = null; this.ref = null; this.quiet = 0; this.dirty = false; this.bigFrames = 0; this.person = false; this.darts = []; this.needBase = true; this.lastSeen = 0; }
-    setCalib(H, vw, vh) {
-      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-      for (let k = 0; k < 72; k++) { const a = k * 5 * RAD; const [u, v] = H3.apply(H, 228 * Math.sin(a), 228 * Math.cos(a)); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
-      const bw = x1 - x0, bh = y1 - y0, m = 0.24;
-      const rx = Math.max(0, Math.floor(x0 - m * bw)), ry = Math.max(0, Math.floor(y0 - m * bh));
-      const rx1 = Math.min(vw, Math.ceil(x1 + m * bw)), ry1 = Math.min(vh, Math.ceil(y1 + m * bh));
-      const roi = { x: rx, y: ry, w: rx1 - rx, h: ry1 - ry };
-      const sLo = Math.min(1, 260 / Math.max(roi.w, roi.h)), sHi = Math.min(1, 820 / Math.max(roi.w, roi.h));
-      this.lo.width = Math.max(8, Math.round(roi.w * sLo)); this.lo.height = Math.max(8, Math.round(roi.h * sLo));
-      this.hi.width = Math.max(8, Math.round(roi.w * sHi)); this.hi.height = Math.max(8, Math.round(roi.h * sHi));
-      const sxh = this.hi.width / roi.w, syh = this.hi.height / roi.h;
+  // Analyzer: the heavy image work (no DOM), runs in a Web Worker when possible so the UI never stutters
+  class Analyzer {
+    constructor() { this.cb = () => {}; this.mode = 'off'; this.cal = null; this.debug = {}; this.darts = []; this.ref = null; this.dmed = 2; this.person = false; }
+    configure(c) {
+      const { H, vw, vh, roi } = c;
+      this.W = c.W; this.Hh = c.Hh;
+      const sxh = this.W / roi.w, syh = this.Hh / roi.h;
       const Hhi = H3.mul([sxh, 0, 0, 0, syh, 0, 0, 0, 1], H3.mul(H3.T(-roi.x, -roi.y), H));
       let area = 0; const poly = [];
       for (let k = 0; k < 72; k++) { const a = k * 5 * RAD; poly.push(H3.apply(Hhi, 170 * Math.sin(a), 170 * Math.cos(a))); }
@@ -435,72 +422,60 @@
       area = Math.abs(area) / 2;
       this.cal = { H, Hi: H3.inv(H), vw, vh, roi, sxh, syh, Hhi, Hhii: H3.inv(Hhi), disk: area, pose: pose(H, vw, vh) };
       this.minA = Math.max(28, 0.0022 * area); this.maxA = 0.13 * area;
-      this.reset();
+      this.ref = null; this.darts = []; this.person = false; this.pending = null; this.empty = null; this.again = false;
     }
-    clearCalib() { this.cal = null; this.reset(); }
-    setMode(m) { if (m !== this.mode) { this.mode = m; this.quiet = 0; } }
-    newTurn() { this.darts = []; this.person = false; this.bigFrames = 0; }
-    popDart() { this.darts.pop(); }
-    grab(cv, cx) { const r = this.cal.roi; cx.drawImage(this.v, r.x, r.y, r.w, r.h, 0, 0, cv.width, cv.height); return cx.getImageData(0, 0, cv.width, cv.height).data; }
-    tick() {
-      if (!this.cal || this.mode === 'off' || this.v.readyState < 2) return;
-      const d = this.grab(this.lo, this.loX), n = this.lo.width * this.lo.height;
-      let frac = 0;
-      if (this.prev) {
-        const thr = Math.max(30, this.noise * 4);
-        let ch = 0; const hist = new Uint32Array(64);
-        for (let j = 0; j < d.length; j += 4) {
-          const v = Math.abs(d[j] - this.prev[j]) + Math.abs(d[j + 1] - this.prev[j + 1]) + Math.abs(d[j + 2] - this.prev[j + 2]);
-          if (v > thr) ch++;
-          hist[v > 63 ? 63 : v]++;
+    // reusable work buffers (no per-frame garbage: keeps the phone smooth)
+    buf(name, Type, n) { const k = '_' + name; if (!this[k] || this[k].length !== n) this[k] = new Type(n); return this[k]; }
+    // local brightness: LED banding, exposure drift and soft light changes are low-frequency,
+    // so estimate the cur/ref ratio per 32 px block (median) and interpolate it smoothly
+    gainField(cur, ref) {
+      const w = this.W, h = this.Hh, BS = 32, gw = Math.ceil(w / BS), gh = Math.ceil(h / BS);
+      const G = new Float32Array(gw * gh), tmp = [];
+      for (let by = 0; by < gh; by++) for (let bx = 0; bx < gw; bx++) {
+        tmp.length = 0;
+        for (let y = by * BS + 1; y < Math.min(h, by * BS + BS); y += 3) for (let x = bx * BS + 1; x < Math.min(w, bx * BS + BS); x += 3) {
+          const j = (y * w + x) * 4; tmp.push((cur[j] + cur[j + 1] + cur[j + 2] + 12) / (ref[j] + ref[j + 1] + ref[j + 2] + 12));
         }
-        let acc = 0, med = 0; for (; med < 64; med++) { acc += hist[med]; if (acc >= n / 2) break; }
-        frac = ch / n;
-        if (frac < 0.25) this.noise = this.noise * 0.9 + Math.max(3, med * 1.3) * 0.1;
+        tmp.sort((p, q) => p - q); G[by * gw + bx] = tmp.length ? tmp[tmp.length >> 1] : 1;
       }
-      this.prev = d; this.motion = frac;
-      const now = performance.now();
-      if (frac > 0.003) { if (!this.dirty) this.dirtySince = now; this.quiet = 0; this.dirty = true; if (frac > 0.04) this.bigFrames++; }
-      else this.quiet++;
-      if (this.bigFrames >= 5) this.person = true;
-      if (this.quiet === 3) {
-        if (this.needBase || !this.ref) { this.ref = this.grab(this.hi, this.hiX); this.needBase = false; this.dirty = false; this.bigFrames = 0; this.person = false; return; }
-        if (this.dirty) { this.dirty = false; this.evaluate(); }
-      } else if (this.dirty && frac < 0.02 && now - this.dirtySince > 1500 && this.ref && !this.needBase) {
-        // the picture never settles completely (sensor noise, flicker): look anyway
-        this.dirty = false; this.evaluate();
+      // a block taken over by a flight should not bend the field: 3x3 median of block gains
+      const M = new Float32Array(gw * gh), nb = [];
+      for (let by = 0; by < gh; by++) for (let bx = 0; bx < gw; bx++) {
+        nb.length = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = by + dy, xx = bx + dx; if (yy >= 0 && yy < gh && xx >= 0 && xx < gw) nb.push(G[yy * gw + xx]); }
+        nb.sort((p, q) => p - q); M[by * gw + bx] = Math.min(1.8, Math.max(0.55, nb[nb.length >> 1]));
       }
-      if (this.quiet > 0 && this.quiet % 45 === 0 && this.ref) this.drift();
-    }
-    gain(cur, ref) {
-      const rs = [];
-      for (let j = 0; j < cur.length; j += 4 * 37) rs.push((cur[j] + cur[j + 1] + cur[j + 2] + 12) / (ref[j] + ref[j + 1] + ref[j + 2] + 12));
-      rs.sort((a, b) => a - b);
-      return Math.min(1.6, Math.max(0.6, rs[rs.length >> 1] || 1));
+      return { M, gw, gh, BS };
     }
     // change map; pixels that only got uniformly darker (shadows) are suppressed
-    diffMap(cur, ref, g) {
-      const n = cur.length >> 2, D = new Uint16Array(n);
-      for (let i = 0, j = 0; i < n; i++, j += 4) {
-        const r0 = g * ref[j], g0 = g * ref[j + 1], b0 = g * ref[j + 2], r1 = cur[j], g1 = cur[j + 1], b1 = cur[j + 2];
-        let d = Math.abs(r1 - r0) + Math.abs(g1 - g0) + Math.abs(b1 - b0);
-        if (d > 24) {
-          const rr = r0 * r0 + g0 * g0 + b0 * b0;
-          if (rr > 2500) {
-            const k = (r1 * r0 + g1 * g0 + b1 * b0) / rr;
-            if (k > 0.25 && k < 0.97) {
-              const res = Math.abs(r1 - k * r0) + Math.abs(g1 - k * g0) + Math.abs(b1 - k * b0);
-              if (res < Math.max(14, 0.08 * k * (r0 + g0 + b0))) d *= 0.15;
+    diffMap(cur, ref) {
+      const n = cur.length >> 2, w = this.W, h = this.Hh, D = this.buf('D', Uint16Array, n);
+      const { M, gw, gh, BS } = this.gainField(cur, ref);
+      for (let y = 0; y < h; y++) {
+        const fy = Math.min(gh - 1, Math.max(0, (y + 0.5) / BS - 0.5)), y0 = Math.floor(fy), y1 = Math.min(gh - 1, y0 + 1), ty = fy - y0;
+        for (let x = 0; x < w; x++) {
+          const fx = Math.min(gw - 1, Math.max(0, (x + 0.5) / BS - 0.5)), x0 = Math.floor(fx), x1 = Math.min(gw - 1, x0 + 1), tx = fx - x0;
+          const g = (M[y0 * gw + x0] * (1 - tx) + M[y0 * gw + x1] * tx) * (1 - ty) + (M[y1 * gw + x0] * (1 - tx) + M[y1 * gw + x1] * tx) * ty;
+          const i = y * w + x, j = i * 4;
+          const r0 = g * ref[j], g0 = g * ref[j + 1], b0 = g * ref[j + 2], r1 = cur[j], g1 = cur[j + 1], b1 = cur[j + 2];
+          let d = Math.abs(r1 - r0) + Math.abs(g1 - g0) + Math.abs(b1 - b0);
+          if (d > 24) {
+            const rr = r0 * r0 + g0 * g0 + b0 * b0;
+            if (rr > 2500) {
+              const k = (r1 * r0 + g1 * g0 + b1 * b0) / rr;
+              if (k > 0.25 && k < 0.97) {
+                const res = Math.abs(r1 - k * r0) + Math.abs(g1 - k * g0) + Math.abs(b1 - k * b0);
+                if (res < Math.max(14, 0.08 * k * (r0 + g0 + b0))) d *= 0.15;
+              }
             }
           }
+          D[i] = d;
         }
-        D[i] = d;
       }
       // sensor noise in dim rooms: judge change on a 3x3 average instead of single pixels
-      const w = this.hi.width, h = this.hi.height;
       let noisy = 0; for (let i = 0; i < n; i += 97) if (D[i] > 30) noisy++;
       if (noisy / (n / 97) > 0.04) {
-        const t = new Uint16Array(n), o = new Uint16Array(n);
+        const t = this.buf('T', Uint16Array, n), o = this.buf('O', Uint16Array, n);
         for (let y = 0; y < h; y++) { const r = y * w; for (let x = 1; x < w - 1; x++) t[r + x] = D[r + x - 1] + D[r + x] + D[r + x + 1]; }
         for (let y = 1; y < h - 1; y++) { const r = y * w; for (let x = 0; x < w; x++) o[r + x] = (t[r + x - w] + t[r + x] + t[r + x + w]) / 9; }
         this.smoothed = true; return o;
@@ -510,7 +485,7 @@
     }
     // hysteresis segmentation of the change map
     segment(D) {
-      const w = this.hi.width, h = this.hi.height, n = w * h;
+      const w = this.W, h = this.Hh, n = w * h;
       // robust noise level of the change map itself (most pixels did not change)
       const hist = new Uint32Array(256);
       for (let i = 0; i < n; i += 3) hist[D[i] > 255 ? 255 : D[i]]++;
@@ -522,8 +497,10 @@
       let acc2 = 0, mad = 0; for (; mad < 255; mad++) { acc2 += dh[mad]; if (acc2 >= half) break; }
       this.dmad = Math.max(1, mad);
       const th = Math.max(55, med + 9 * this.dmad, this.dmed * 6), tl = Math.max(26, med + 4.5 * this.dmad, this.dmed * 3);
+      this.th = th; this.tl = tl;
       const minComp = Math.max(12, Math.round(0.2 * (this.minA || 60)));
-      const lab = new Int32Array(n), stack = new Int32Array(n), pix = new Int32Array(n);
+      const lab = this.buf('lab', Int32Array, n), stack = this.buf('stack', Int32Array, n), pix = this.buf('pix', Int32Array, n);
+      lab.fill(0);
       const comps = []; let id = 0, pp = 0, area = 0;
       for (let s = 0; s < n; s++) {
         if (D[s] <= th || lab[s]) continue;
@@ -572,7 +549,7 @@
       const elong = Math.sqrt(l1 / l2);
       const dir = elong > 2.2 ? (ax[0] * md[0] + ax[1] * md[1] >= 0 ? ax : [-ax[0], -ax[1]]) : md;
       // ridge tracking: start on the dart body and walk along the shaft towards the tip
-      const pxmm = nm / 60, hh = this.hi.height, lowT = Math.max(26, this.dmed * 4.5);
+      const pxmm = nm / 60, hh = this.Hh, lowT = Math.max(26, this.dmed * 4.5);
       const S = (x, y) => {
         x -= 0.5; y -= 0.5; const x0 = Math.floor(x), y0 = Math.floor(y);
         if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= hh - 1) return 0;
@@ -643,7 +620,9 @@
       let extra = 0, sure = elong > 2.2;
       // the walk must reach the most tip-ward strong pixels; otherwise trust those pixels directly
       const endAlong = (tx - mx) * dir[0] + (ty - my) * dir[1];
-      if (last < 3 || endAlong > Q[k0][0] + 4) {
+      // (a few stray specks past the point are JPEG/noise around the bull's hard edges, not the dart)
+      let beyond = 0; for (const q of Q) { if (q[0] < endAlong - 1.5) beyond++; else break; }
+      if (last < 3 || (endAlong > Q[k0][0] + 4 && beyond >= 12)) {
         tx = mx + dir[0] * Q[k0][0] - dir[1] * sp; ty = my + dir[1] * Q[k0][0] + dir[0] * sp; sure = false;
         last = F = 0;
       }
@@ -653,72 +632,267 @@
       if (sure && decidable && path[F] && thin < 0.6 * needle) {
         extra = needle - thin; tx = path[F][0] + d[0] * needle; ty = path[F][1] + d[1] * needle;
       }
-      this.debug.ridge = { steps, last, F, thin, decidable, latPx: +latPx.toFixed(2), B: Math.round(B), thr: Math.round(thr), wBar, wid: wid.join(','), sm: sm.join(','), extra: +extra.toFixed(1) };
+      this.debug.ridge = { steps, last, F, thin, beyond, decidable, latPx: +latPx.toFixed(2), B: Math.round(B), thr: Math.round(thr), wBar, wid: wid.join(','), sm: sm.join(','), extra: +extra.toFixed(1) };
       this.debug.prof = prof.map(Math.round);
       const b = H3.apply(cal.Hhii, tx, ty);
       const idx = [], step = Math.max(1, Math.floor(n / 400));
       for (let q = 0; q < n; q += step) idx.push(P[q]);
-      this.debug.last = { elong: +elong.toFixed(2), n, pxmm: +pxmm.toFixed(2), dmed: this.dmed, r: this.debug.ridge && { st: this.debug.ridge.steps, last: this.debug.ridge.last, F: this.debug.ridge.F, B: this.debug.ridge.B, wBar: this.debug.ridge.wBar, ex: this.debug.ridge.extra, dec: this.debug.ridge.decidable }, prof: (this.debug.prof || []).join(" ") };
+      this.debug.last = { elong: +elong.toFixed(2), n, pxmm: +pxmm.toFixed(2), dmed: this.dmed, r: this.debug.ridge && { st: this.debug.ridge.steps, last: this.debug.ridge.last, by: this.debug.ridge.beyond, F: this.debug.ridge.F, B: this.debug.ridge.B, wBar: this.debug.ridge.wBar, ex: this.debug.ridge.extra, dec: this.debug.ridge.decidable }, prof: (this.debug.prof || []).join(" ") };
       if (g.DP_DEBUG) this.debug.dump = { D, w, h: hh, P, tip: [tx, ty], dir, mx, my };
-      return { board: b, tipHi: [tx, ty], tipVideo: [cal.roi.x + tx / cal.sxh, cal.roi.y + ty / cal.syh], area: n, elong, idx, sure };
+      return { board: b, tipHi: [tx, ty], tipVideo: [cal.roi.x + tx / cal.sxh, cal.roi.y + ty / cal.syh], area: n, elong, idx, sure, walk: steps };
     }
-    evaluate() {
-      const cur = this.grab(this.hi, this.hiX);
+    note(o) { (this.debug.ev = this.debug.ev || []).push({ t: Math.round(performance.now()), ...o }); if (this.debug.ev.length > 30) this.debug.ev.shift(); }
+    evaluate(cur) {
+      const t0 = performance.now();
+      try { this.evaluate1(cur); } finally { this.debug.evalMs = Math.round(performance.now() - t0); }
+    }
+    evaluate1(cur) {
       if (!this.ref) { this.ref = cur; return; }
-      const g = this.gain(cur, this.ref);
+      this.again = false;
+      // darts pulled: works with or without the person flag (a quick pull may never look "big")
+      if ((this.person && (this.mode === 'takeout' || this.darts.length)) || (this.mode === 'takeout' && this.darts.length)) {
+        if (this.removed(cur)) { this.ref = cur; this.empty = null; this.darts = []; this.person = false; this.bigFrames = 0; this.pending = null; this.cb({ type: 'takeout' }); return; }
+      }
       if (this.person) {
-        if (this.mode === 'takeout' || this.darts.length) {
-          if (this.removed(cur)) { this.ref = cur; this.darts = []; this.person = false; this.bigFrames = 0; this.cb({ type: 'takeout' }); return; }
-        }
-        const D0 = this.diffMap(cur, this.ref, g), seg = this.segment(D0);
+        const D0 = this.diffMap(cur, this.ref), seg = this.segment(D0);
         if (this.mode === 'throw' && this.darts.length < 3 && seg.comps.length && seg.comps[0].n >= 0.5 * this.minA && seg.area <= this.maxA * 0.6) {
           const dt = this.locate(seg, D0);
-          if (dt && dt.elong > 2.4) { this.person = false; this.bigFrames = 0; this.commit(dt, cur); return; }
+          if (dt && dt.elong > 2.4) { if (this.confirm(dt, cur, { r: 'dart(p)', area: seg.area })) { this.person = false; this.bigFrames = 0; this.commit(dt, cur); } return; }
         }
+        this.pending = null;
         if (seg.area < this.maxA) { this.ref = cur; this.person = false; this.bigFrames = 0; this.cb({ type: 'rebase' }); }
         return;
       }
       this.bigFrames = 0;
       if (this.mode !== 'throw') return;
-      const D = this.diffMap(cur, this.ref, g);
+      const D = this.diffMap(cur, this.ref);
       const seg = this.segment(D);
       this.debug.lastArea = seg.area;
-      if (seg.area < this.minA) return;
-      if (seg.area > this.maxA) { this.ref = cur; this.cb({ type: 'rebase', reason: 'light' }); return; }
-      if (!seg.comps.length || seg.comps[0].n < 0.5 * this.minA) return;
+      const n0 = seg.comps.length ? seg.comps[0].n : 0;
+      if (seg.area < this.minA) { this.pending = null; this.note({ r: 'small', area: seg.area, n0 }); return; }
+      if (seg.area > this.maxA) {
+        const dt0 = n0 >= 0.5 * this.minA && n0 <= this.maxA * 0.5 ? this.locate(seg, D) : null;
+        if (dt0 && dt0.elong > 2.4) { if (this.confirm(dt0, cur, { r: 'dart+big', area: seg.area, n0, el: +dt0.elong.toFixed(2) })) this.commit(dt0, cur); return; }
+        // a bright flash between two looks at a candidate: do not absorb the dart into the reference, look again
+        if (this.pending && this.pending.tries < 4) { this.pending.tries++; this.again = true; this.note({ r: 'big-wait', area: seg.area }); return; }
+        this.pending = null; this.note({ r: 'big', area: seg.area, n0 }); this.ref = cur; this.cb({ type: 'rebase', reason: 'light' }); return;
+      }
+      if (!seg.comps.length || n0 < 0.5 * this.minA) { this.pending = null; this.note({ r: 'frag', area: seg.area, n0 }); return; }
       const dt = this.locate(seg, D);
-      if (!dt || dt.elong < 1.8) return;
-      this.commit(dt, cur);
+      if (!dt || !(dt.elong >= 1.45 || (n0 >= 4 * this.minA && dt.elong >= 1.3))) { this.pending = null; this.note({ r: 'shape', area: seg.area, n0, el: dt && +dt.elong.toFixed(2) }); return; }
+      // no shaft to follow at all and only mildly elongated: a blob (noise, reflection), not a dart
+      if (dt.walk < 5 && dt.elong < 2.6) { this.pending = null; this.note({ r: 'blob', area: seg.area, n0, el: +dt.elong.toFixed(2) }); return; }
+      if (this.confirm(dt, cur, { r: 'dart', area: seg.area, n0, el: +dt.elong.toFixed(2) })) this.commit(dt, cur);
+    }
+    // a dart stays put: accept a candidate only when the next look finds it in the same place.
+    // Flicker, rolling LED bands and sensor noise move around between frames, so they never confirm.
+    confirm(dt, cur, info) {
+      // nothing sticks beyond the board's edge: whatever changed out there is an arm, a shadow or a bounce-out
+      // (a missed dart needs no detection anyway: the turn fills up with misses when the darts are pulled)
+      if (Math.hypot(dt.board[0], dt.board[1]) > 235) { this.pending = null; this.note({ ...info, r: 'outside' }); return false; }
+      const p = this.pending;
+      if (p && Math.hypot(dt.board[0] - p.board[0], dt.board[1] - p.board[1]) < 15) {
+        // and it must have stopped moving: a dart still wobbling would leave a ghost of itself in the reference
+        let mv = 0, ct = 0;
+        for (const i of dt.idx) { const j = i * 4; for (let c = 0; c < 3; c++) { mv += Math.abs(cur[j + c] - p.cur[j + c]); ct += Math.abs(cur[j + c] - this.ref[j + c]); } }
+        const still = mv < 0.3 * ct;
+        if (still) {
+          // two looks at the same dart: keep the cleaner tip estimate (a full ridge walk beats a fallback), or average two good ones
+          const a = p.dt;
+          if (a.sure && !dt.sure) { dt.board = a.board; dt.tipVideo = a.tipVideo; dt.sure = true; }
+          else if (a.sure === dt.sure) { dt.board = [(a.board[0] + dt.board[0]) / 2, (a.board[1] + dt.board[1]) / 2]; dt.tipVideo = [(a.tipVideo[0] + dt.tipVideo[0]) / 2, (a.tipVideo[1] + dt.tipVideo[1]) / 2]; }
+          this.pending = null; this.note({ ...info, ok: p.tries, s: [a.sure ? 1 : 0, dt.sure ? 1 : 0] }); return true;
+        }
+        info = { ...info, mv: +(mv / Math.max(1, ct)).toFixed(2) };
+      }
+      const tries = (p ? p.tries : 0) + 1;
+      if (tries > 4) { this.pending = null; this.note({ ...info, r: 'unsure' }); return false; }
+      this.pending = { board: dt.board, tries, cur, dt: { board: dt.board, tipVideo: dt.tipVideo, sure: dt.sure && this.debug.ridge && this.debug.ridge.last > 0 } }; this.again = true;
+      this.note({ ...info, r: 'wait', at: dt.board.map(v => Math.round(v)).join(',') });
+      return false;
     }
     commit(dt, cur) {
       const before = new Uint8Array(dt.idx.length * 3), after = new Uint8Array(dt.idx.length * 3);
       dt.idx.forEach((i, k) => { for (let c = 0; c < 3; c++) { before[k * 3 + c] = this.ref[i * 4 + c]; after[k * 3 + c] = cur[i * 4 + c]; } });
+      if (!this.darts.length) this.empty = this.ref; // the board as it was before this turn
       this.darts.push({ idx: dt.idx, before, after });
-      this.ref = cur;
+      this.ref = cur; this.pending = null;
       const hit = B.hit(dt.board[0], dt.board[1]);
       const r = Math.hypot(dt.board[0], dt.board[1]);
       const conf = r > 260 || !dt.sure ? 0.2 : Math.min(1, B.margin(dt.board[0], dt.board[1]) / 3);
       this.cb({ type: 'dart', hit, pos: dt.board, video: dt.tipVideo, area: dt.area, conf });
     }
     removed(cur) {
+      let all = true;
       for (const d of this.darts) {
         let dB = 0, dA = 0;
         for (let k = 0; k < d.idx.length; k++) {
           const j = d.idx[k] * 4;
           for (let c = 0; c < 3; c++) { dB += Math.abs(cur[j + c] - d.before[k * 3 + c]); dA += Math.abs(cur[j + c] - d.after[k * 3 + c]); }
         }
-        if (!(dB < dA * 0.75)) return false;
+        if (!(dB < dA * 0.75)) { all = false; break; }
+      }
+      if (all || !this.empty) return all;
+      // light may have changed since the darts went in: compare with the empty board, brightness-corrected
+      const D = this.diffMap(cur, this.empty); this.segment(D);
+      for (const d of this.darts) {
+        let c = 0; for (const i of d.idx) if (D[i] > this.tl) c++;
+        if (c > 0.3 * d.idx.length) return false;
       }
       return true;
     }
     // slow lighting drift: absorb tiny changes into the reference
-    drift() {
-      if (this.mode === 'off') return;
-      const cur = this.grab(this.hi, this.hiX);
-      const seg = this.segment(this.diffMap(cur, this.ref, this.gain(cur, this.ref)));
+    drift(cur) {
+      if (!this.ref) { this.ref = cur; return; }
+      const seg = this.segment(this.diffMap(cur, this.ref));
       if (seg.area < this.minA * 0.5) this.ref = cur;
     }
   }
 
-  g.Vision = { H3, REF, refPts, detect, assess, pose, refine, matchScore, makeMaps, classify, Detector, SAMPLES };
+  // Detector: camera grabbing and the cheap motion state machine on the main thread
+  class Detector extends Analyzer {
+    constructor(video, onEvent) {
+      super();
+      this.v = video;
+      // after the darts come out the thrower is often still in view: start the next turn from a calm frame
+      this.cb = ev => { if (ev.type === 'takeout') { this.needBase = true; this.baseAsked = 0; } if (onEvent) onEvent(ev); };
+      this.lo = document.createElement('canvas'); this.loX = this.lo.getContext('2d', { willReadFrequently: true });
+      this.hi = document.createElement('canvas'); this.hiX = this.hi.getContext('2d', { willReadFrequently: true });
+      this.noise = 12; this.motion = 0; this.floor = 0.001; this.busy = false; this.seq = 0; this.timeouts = 0;
+      this.worker = g.DP_CFG && g.DP_CFG.noWorker ? null : makeWorker();
+      if (this.worker) {
+        this.worker.onmessage = e => this.reply(e.data);
+        // a phone that cannot run the worker must still score: fall back to doing the work here
+        this.worker.onerror = e => { if (e && e.preventDefault) e.preventDefault(); this.dropWorker('error'); };
+      }
+      this.reset();
+    }
+    reset() { this.prev = null; this.ref = null; this.hasRef = false; this.quiet = 0; this.dirty = false; this.bigFrames = 0; this.person = false; this.darts = []; this.needBase = true; this.busy = false; this.again = false; this.pending = null; this.empty = null; }
+    dropWorker(why) {
+      if (!this.worker) return;
+      try { this.worker.terminate(); } catch (e) { /* gone already */ }
+      this.worker = null; this.workerLost = why; this.busy = false; this.needBase = true;
+    }
+    send(cmd, extra, transfer) { this.busy = true; this.sentAt = performance.now(); this.bigAtSend = this.bigFrames; this.worker.postMessage({ cmd, id: ++this.seq, mode: this.mode, person: this.person, ...extra }, transfer || []); }
+    reply(m) {
+      if (m.id !== this.seq) return; // answer to a superseded calibration
+      this.busy = false;
+      // big motion seen while the worker was busy still counts: only clear what the worker has judged
+      if (m.person) this.person = true;
+      else { this.bigFrames = Math.max(0, this.bigFrames - (this.bigAtSend || 0)); this.person = this.bigFrames >= 5; }
+      this.debug = m.debug || this.debug; this.dmed = m.dmed; this.nDarts = m.nDarts; this.again = !!m.again; this.lastRun = performance.now();
+      for (const ev of m.events) this.cb(ev);
+    }
+    setCalib(H, vw, vh) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let k = 0; k < 72; k++) { const a = k * 5 * RAD; const [u, v] = H3.apply(H, 228 * Math.sin(a), 228 * Math.cos(a)); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+      const bw = x1 - x0, bh = y1 - y0, m = 0.24;
+      const rx = Math.max(0, Math.floor(x0 - m * bw)), ry = Math.max(0, Math.floor(y0 - m * bh));
+      const rx1 = Math.min(vw, Math.ceil(x1 + m * bw)), ry1 = Math.min(vh, Math.ceil(y1 + m * bh));
+      const roi = { x: rx, y: ry, w: rx1 - rx, h: ry1 - ry };
+      const sLo = Math.min(1, 260 / Math.max(roi.w, roi.h)), sHi = Math.min(1, 820 / Math.max(roi.w, roi.h));
+      this.lo.width = Math.max(8, Math.round(roi.w * sLo)); this.lo.height = Math.max(8, Math.round(roi.h * sLo));
+      this.hi.width = Math.max(8, Math.round(roi.w * sHi)); this.hi.height = Math.max(8, Math.round(roi.h * sHi));
+      const c = { H, vw, vh, roi, W: this.hi.width, Hh: this.hi.height };
+      this.configure(c);
+      this.reset();
+      if (this.worker) { this.seq++; this.worker.postMessage({ cmd: 'cfg', id: this.seq, c }); }
+    }
+    clearCalib() { this.cal = null; this.reset(); }
+    setMode(m) { if (m !== this.mode) { this.mode = m; this.quiet = 0; } }
+    newTurn() { this.darts = []; this.person = false; this.bigFrames = 0; this.pending = null; this.empty = null; this.again = false; if (this.worker) this.worker.postMessage({ cmd: 'turn', id: 0 }); }
+    popDart() { this.darts.pop(); this.pending = null; if (!this.darts.length) this.empty = null; if (this.worker) this.worker.postMessage({ cmd: 'pop', id: 0 }); }
+    grab(cv, cx) { const r = this.cal.roi; cx.drawImage(this.v, r.x, r.y, r.w, r.h, 0, 0, cv.width, cv.height); return cx.getImageData(0, 0, cv.width, cv.height).data; }
+    // hand a full-resolution frame to the analyzer (worker if available, inline otherwise)
+    run(cmd) {
+      const cur = this.grab(this.hi, this.hiX);
+      if (cmd === 'base') this.hasRef = true;
+      if (this.worker) { this.send(cmd, { cur: cur.buffer }, [cur.buffer]); return; }
+      if (cmd === 'base') { this.ref = cur; this.person = false; this.pending = null; this.again = false; } else if (cmd === 'drift') this.drift(cur); else this.evaluate(cur);
+      this.lastRun = performance.now();
+    }
+    tick() {
+      if (!this.cal || this.mode === 'off' || this.v.readyState < 2) return;
+      const d = this.grab(this.lo, this.loX), n = this.lo.width * this.lo.height;
+      let frac = 0;
+      if (this.prev) {
+        const thr = Math.max(30, this.noise * 4);
+        let ch = 0; const hist = new Uint32Array(64);
+        for (let j = 0; j < d.length; j += 4) {
+          const v = Math.abs(d[j] - this.prev[j]) + Math.abs(d[j + 1] - this.prev[j + 1]) + Math.abs(d[j + 2] - this.prev[j + 2]);
+          if (v > thr) ch++;
+          hist[v > 63 ? 63 : v]++;
+        }
+        let acc = 0, med = 0; for (; med < 64; med++) { acc += hist[med]; if (acc >= n / 2) break; }
+        frac = ch / n;
+        if (frac < 0.25) this.noise = this.noise * 0.9 + Math.max(3, med * 1.3) * 0.1;
+        if (frac < 0.02) this.floor = this.floor * 0.95 + frac * 0.05; // what "nothing happens" looks like here
+      }
+      this.prev = d; this.motion = frac;
+      if (g.DP_CFG && g.DP_CFG.trace) (this.trace = this.trace || []).push([Math.round(performance.now()), +frac.toFixed(4), this.quiet, this.bigFrames, this.person ? 1 : 0, this.busy ? 1 : 0, +this.floor.toFixed(4)]);
+      const now = performance.now(), still = Math.max(0.003, this.floor * 3);
+      if (frac > still) { if (!this.dirty) this.dirtySince = now; this.quiet = 0; this.dirty = true; if (frac > Math.max(0.04, this.floor * 12)) this.bigFrames++; else this.bigFrames = Math.max(0, this.bigFrames - 0.2); }
+      else { this.quiet++; this.bigFrames = Math.max(0, this.bigFrames - 0.34); } // stray noisy frames must not add up to a "person"
+      if (this.bigFrames >= 5) this.person = true;
+      if (this.busy) {
+        // a reply that never comes must not stall scoring forever
+        if (this.worker && now - this.sentAt > 3000) { this.busy = false; if (++this.timeouts >= 3) this.dropWorker('timeout'); }
+        return;
+      }
+      if (this.needBase) {
+        // the empty board: wait for a calm moment, or take what we have after a while
+        if (this.quiet >= 3 || (now - (this.baseAsked || (this.baseAsked = now))) > 1500) { this.needBase = false; this.baseAsked = 0; this.dirty = false; this.bigFrames = 0; this.person = false; this.run('base'); }
+        return;
+      }
+      // a candidate dart waits for a second look a few frames later
+      if (this.again) { if (frac < 0.02 && now - (this.lastRun || 0) > 150) { this.again = false; this.run('eval'); } return; }
+      if (this.quiet >= 3 && this.dirty) { this.dirty = false; this.run('eval'); }
+      else if (this.dirty && frac < 0.02 && now - this.dirtySince > 1500) { this.dirty = false; this.run('eval'); } // never fully settles (noise, flicker): look anyway
+      // a dart that lands softly (far side, noisy picture) can hide under the motion threshold:
+      // take a look anyway every so often. The second-look rule keeps this from inventing darts.
+      else if ((this.mode === 'throw' || this.mode === 'takeout') && this.quiet >= 2 && now - (this.lastRun || 0) > 800) this.run('eval');
+      else if (this.quiet > 0 && this.quiet % 90 === 0) this.run('drift');
+    }
+  }
+  // build the worker from the page's own script text (single-file app, no extra files needed)
+  function makeWorker() {
+    try {
+      const a = document.getElementById('src-board'), b = document.getElementById('src-vision');
+      if (!a || !b || !g.Worker || !g.Blob || !g.URL) return null;
+      const code = 'self.window=self;\n' + a.textContent + '\n' + b.textContent + '\n;(' + workerMain.toString() + ')();';
+      return new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+    } catch (e) { return null; }
+  }
+  function workerMain() {
+    const A = new self.Vision.Analyzer(); let out = [];
+    A.cb = ev => out.push(ev);
+    self.onmessage = e => {
+      const m = e.data; out = [];
+      try {
+        if (m.cmd === 'cfg') A.configure(m.c);
+        else if (m.cmd === 'turn') { A.darts = []; A.person = false; A.pending = null; A.empty = null; return; }
+        else if (m.cmd === 'pop') { A.darts.pop(); A.pending = null; if (!A.darts.length) A.empty = null; return; }
+        else {
+          const cur = new Uint8ClampedArray(m.cur); A.mode = m.mode; A.person = m.person;
+          if (m.cmd === 'base') { A.ref = cur; A.person = false; A.pending = null; A.again = false; } else if (m.cmd === 'drift') A.drift(cur); else A.evaluate(cur);
+        }
+      } catch (err) { A.debug.err = String(err); }
+      self.postMessage({ id: m.id, events: out, person: A.person, again: !!A.again, debug: { last: A.debug.last, ev: A.debug.ev, evalMs: A.debug.evalMs, ridge: A.debug.ridge, err: A.debug.err }, dmed: A.dmed, nDarts: A.darts.length });
+    };
+  }
+
+  // light check that the board is still where it was: classify only the sample points (no full-frame maps)
+  function quickScore(H, img) {
+    const { data, width: w, height: h } = img;
+    let sc = 0, tot = 0;
+    for (const [X, Y, c, wt] of SAMPLES) {
+      const [u, v] = H3.apply(H, X, Y); tot += wt;
+      const x = Math.round(u - 0.5), y = Math.round(v - 0.5); if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      const j = (y * w + x) * 4, k = classify(data.subarray(j, j + 4), 1).cls[0];
+      sc += wt * (c ? (k === c ? 1 : k ? -0.5 : 0) : (k ? 0 : 1));
+    }
+    return sc / tot;
+  }
+
+  g.Vision = { H3, REF, refPts, detect, assess, pose, refine, matchScore, quickScore, makeMaps, classify, Analyzer, Detector, SAMPLES };
 })(window);

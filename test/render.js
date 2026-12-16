@@ -118,6 +118,10 @@ window.makeScene = function (opt) {
       if (state.person != null) drawPerson(state.person);
       if (state.bright) { ctx.globalAlpha = state.bright; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, Hh); ctx.globalAlpha = 1; }
       ctx.globalAlpha = opt.noise || 0.05; ctx.globalCompositeOperation = 'overlay'; ctx.drawImage(noise[state.i % noise.length], 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      if (opt.bands) { // rolling-shutter banding from LED lights: soft horizontal stripes that drift
+        if (!this._band) { const c = document.createElement('canvas'); c.width = 4; c.height = Hh * 2; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 0, Hh * 2); for (let k = 0; k <= 16; k++) g.addColorStop(k / 16, k % 2 ? 'rgba(255,255,255,1)' : 'rgba(0,0,0,1)'); x.fillStyle = g; x.fillRect(0, 0, 4, Hh * 2); this._band = c; }
+        const off = (state.i * 23) % Hh; ctx.globalAlpha = opt.bands; ctx.globalCompositeOperation = 'overlay'; ctx.drawImage(this._band, 0, -off, W, Hh * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      }
       if (opt.flicker) { const f = (Math.sin(state.i * 0.7) + Math.sin(state.i * 2.3)) * opt.flicker; ctx.globalAlpha = Math.abs(f); ctx.fillStyle = f > 0 ? '#fff' : '#000'; ctx.fillRect(0, 0, W, Hh); ctx.globalAlpha = 1; }
       return cv.toDataURL('image/jpeg', opt.q || 0.8);
     },

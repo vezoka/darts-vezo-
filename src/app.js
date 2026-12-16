@@ -161,7 +161,7 @@
     $('#game').classList.add('nocam');
     $('#board2d').hidden = false; $('#board2d').innerHTML = B.svg({ numbers: true });
     setStatus(S.camera ? 'Kamera nem elérhető' : 'Kézi mód', S.camera ? SEMI.warn : SEMI.mute);
-    $('#camHint').textContent = msg || '';
+    $('#camHint').textContent = msg || ''; shownStatus.hint = msg || '';
     docked = true; padOpen = false; render();
   }
 
@@ -513,8 +513,8 @@
   // =============== CALIBRATION ===============
   const calib = { H: null, vw: 0, vh: 0, score: 0, q: null, state: 'none', reason: '', bad: 0 };
   const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
-  function grabCal() {
-    const vw = video.videoWidth, vh = video.videoHeight, s = Math.min(1, 640 / Math.max(vw, vh));
+  function grabCal(max = 640) {
+    const vw = video.videoWidth, vh = video.videoHeight, s = Math.min(1, max / Math.max(vw, vh));
     cv.width = Math.round(vw * s); cv.height = Math.round(vh * s);
     cx.drawImage(video, 0, 0, cv.width, cv.height);
     return { img: cx.getImageData(0, 0, cv.width, cv.height), sx: cv.width / vw, sy: cv.height / vh };
@@ -581,7 +581,7 @@
   }
   function applyCalib(Hv, score, restored) {
     stopAutoCal();
-    calib.H = Hv; calib.vw = video.videoWidth; calib.vh = video.videoHeight; calib.score = score; calib.state = 'ok'; calib.bad = 0;
+    calib.H = Hv; calib.vw = video.videoWidth; calib.vh = video.videoHeight; calib.score = score; calib.state = 'ok'; calib.bad = 0; calib.quick = null;
     calib.q = V.assess(Hv, calib.vw, calib.vh, score, 128);
     store.set('calib', { H: Hv, vw: calib.vw, vh: calib.vh, dev: cam.devId, score });
     det.setCalib(Hv, calib.vw, calib.vh);
@@ -603,15 +603,39 @@
   function procTick() {
     if (!det || !cam.ready) return;
     det.tick();
+    if (diagOn && ++diagN % 4 === 0) renderDiag();
     const now = performance.now();
-    if (calib.state === 'ok' && det.mode === 'throw' && det.quiet > 20 && now - checkT > 5000) {
+    if (calib.state === 'ok' && det.mode === 'throw' && det.quiet > 20 && now - checkT > 10000) {
       checkT = now;
-      const r = scoreOn(calib.H);
+      const { img, sx, sy } = grabCal(400);
+      const r = { score: V.quickScore(toFrame(calib.H, sx, sy), img) };
+      if (calib.quick == null) calib.quick = r.score; // reference level of this quick check for this board
+      if (calib.quick < 0.3) { updateStatus(); return; } // too weak a signal to judge movement on
+      r.score = r.score / calib.quick * calib.score;
       if (r.score < Math.max(0.2, calib.score * 0.5)) calib.bad++; else calib.bad = 0;
       dbg('check', r.score.toFixed(3), calib.bad);
       if (calib.bad >= 3) { calib.state = 'moved'; calib.H = null; tone(220, 0.3, 'triangle'); startAutoCal(); }
     }
     updateStatus();
+  }
+
+  // diagnostics: press and hold the status pill; shows what the detector sees (for a screenshot when something is off)
+  let diagOn = localStorage.getItem('dp-diag') === '1', diagN = 0, holdT = 0;
+  const pill = $('#statusPill');
+  pill.addEventListener('pointerdown', () => { clearTimeout(holdT); holdT = setTimeout(() => { diagOn = !diagOn; localStorage.setItem('dp-diag', diagOn ? '1' : '0'); tone(diagOn ? 880 : 440, 0.08); renderDiag(); }, 700); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => pill.addEventListener(t, () => clearTimeout(holdT)));
+  function renderDiag() {
+    const el = $('#diag');
+    if (!diagOn || !det) { if (!el.hidden) el.hidden = true; return; }
+    const ev = (det.debug && det.debug.ev) || [], last = ev[ev.length - 1] || {};
+    const lastDart = log.filter(l => l[1] === 'det').slice(-1)[0];
+    el.textContent = [
+      `${det.worker ? 'háttérszál' : 'főszál' + (det.workerLost ? ' (' + det.workerLost + ')' : '')} · mód ${det.mode} · ${det.debug && det.debug.evalMs || 0} ms`,
+      `mozgás ${(det.motion * 100).toFixed(2)}% · küszöb ${(Math.max(0.003, det.floor * 3) * 100).toFixed(2)}% · csend ${det.quiet} · ember ${det.person ? 'igen' : 'nem'}`,
+      `utolsó: ${last.r || '-'}${last.area != null ? ' ' + last.area + 'px' : ''}${last.el ? ' el ' + last.el : ''} · nyíl ${det.worker ? det.nDarts || 0 : det.darts.length}`,
+      lastDart ? `esemény: ${lastDart[2]} ${lastDart[3] || ''} ${lastDart[4] || ''}` : 'esemény: -'
+    ].join('\n');
+    if (el.hidden) el.hidden = false;
   }
 
   function onDet(ev) {
@@ -639,8 +663,10 @@
   }
 
   // status line
+  const shownStatus = { t: '', c: '', hint: null };
   function setStatus(t, c) {
-    $('#statusPill').style.setProperty('--st', c); $('#statusTxt').textContent = t;
+    if (t !== shownStatus.t) { $('#statusTxt').textContent = t; shownStatus.t = t; }
+    if (c !== shownStatus.c) { $('#statusPill').style.setProperty('--st', c); shownStatus.c = c; }
   }
   const REASON = {
     search: 'Tábla keresése', ok: 'Tábla keresése', noboard: 'Nem látom a táblát', partial: 'A tábla csak részben látszik', dark: 'Kevés a fény',
@@ -649,7 +675,7 @@
   const stable = { key: '', since: 0 };
   function updateStatus() {
     if ($('#game').hidden || !cam.ready) return;
-    $('#pauseBtn').hidden = calib.state !== 'ok';
+    const ph = calib.state !== 'ok'; if ($('#pauseBtn').hidden !== ph) $('#pauseBtn').hidden = ph;
     const st = G.state(match), nextName = st.cfg.players[(st.player + 1) % st.n].name;
     let hint = '';
     if (calib.state !== 'ok') {
@@ -669,7 +695,7 @@
     } else {
       setStatus('Dobásra kész', SEMI.pos); hint = `${st.darts.length + 1}. nyíl jön`;
     }
-    $('#camHint').textContent = hint;
+    if (hint !== shownStatus.hint) { $('#camHint').textContent = hint; shownStatus.hint = hint; }
   }
 
   // =============== DRAWING ===============
@@ -887,9 +913,13 @@
   stage.addEventListener('pointerup', endDrag); stage.addEventListener('pointercancel', endDrag);
 
   // =============== LOOP / WAKE LOCK ===============
-  function loop() {
+  let lastDraw = 0;
+  const gameEl = $('#game');
+  function loop(t) {
     requestAnimationFrame(loop);
-    if (!$('#game').hidden) drawCam();
+    if (t - lastDraw < 30) return;
+    lastDraw = t;
+    if (!gameEl.hidden) drawCam();
     else if (calUI.open) drawCal();
   }
   requestAnimationFrame(loop);
