@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+const DIR = '/tmp/claude-0/s/858906244522/scratchpad/shots/v5_';
+(async () => {
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=/tmp/claude-0/s/858906244522/scratchpad/sim/portrait.mjpeg'] });
+  const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, permissions: ['camera'] });
+  const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(e.message));
+  await p.goto('http://localhost:8765/'); await p.evaluate(() => localStorage.clear()); await p.reload();
+  await p.fill('#pList input[data-i="0"]', 'Vezo'); await p.fill('#pList input[data-i="1"]', 'Veszka');
+  await p.click('.kz[data-start="1"]'); await p.waitForTimeout(200);
+  await p.screenshot({ path: DIR + 'menu.png' });
+  await p.click('#startBtn'); await p.waitForTimeout(300);
+  await p.screenshot({ path: DIR + 'searching.png' });
+  console.log('starter player:', await p.evaluate(() => DP.state.player), 'toast:', await p.evaluate(() => document.querySelector('#toast').innerText.replace(/\n/g, ' ')));
+  await p.waitForTimeout(3000);
+  await p.screenshot({ path: DIR + 'calibrated.png' });
+  console.log('status:', await p.evaluate(() => DP.status), '| bg:', await p.evaluate(() => getComputedStyle(document.body).backgroundColor), '| screen h:', await p.evaluate(() => document.querySelector('#game').getBoundingClientRect().height));
+  console.log(errs.join('\n') || 'no errors');
+  await b.close();
+})();

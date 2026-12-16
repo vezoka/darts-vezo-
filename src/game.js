@@ -4,7 +4,7 @@
   const B = g.Board;
 
   function newMatch(cfg) {
-    return { v: 1, cfg: JSON.parse(JSON.stringify(cfg)), legs: [{ starter: 0, turns: [] }], over: false, created: Date.now() };
+    return { v: 1, cfg: JSON.parse(JSON.stringify(cfg)), legs: [{ starter: Math.min(cfg.players.length - 1, Math.max(0, cfg.starter | 0)), turns: [] }], over: false, created: Date.now() };
   }
   function isDouble(d) { return d.mult === 2; }
 
