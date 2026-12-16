@@ -5,7 +5,8 @@
   const H3 = V.H3, RAD = Math.PI / 180;
   const $ = s => document.querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const COLORS = ['#ff6a45', '#47a8ff', '#ffc83d', '#33d1a0', '#ff7eb3', '#b6e24a', '#b89cff', '#ff9a2e'];
+  const ORANGE = '#ff6a45';
+  const COLORS = Array(8).fill(ORANGE); // one app colour: every player plays on orange
   const fmt1 = v => v.toFixed(1).replace('.', ',');
   const SEMI = { pos: '#33d1a0', warn: '#ffc83d', neg: '#ff6a45', mute: 'rgba(255,241,214,.66)', ink: '#fff1d6' };
   const ONP = { pos: '#0e8a5f', warn: '#b26b00', neg: '#d2361c', mute: 'rgba(29,26,22,.45)' }; // semantic colours on paper
@@ -14,7 +15,7 @@
     set(k, v) { try { localStorage.setItem('dartspro.' + k, JSON.stringify(v, (key, val) => key[0] === '_' ? undefined : val)); } catch (e) { /* ignore */ } },
     del(k) { try { localStorage.removeItem('dartspro.' + k); } catch (e) { /* ignore */ } },
   };
-  const S = Object.assign({ count: 2, names: Array.from({ length: 8 }, (_, i) => `Játékos ${i + 1}`), start: 501, out: 'double', in: 'straight', legs: 1, camera: true, voice: true }, store.get('settings', {}));
+  const S = Object.assign({ count: 2, names: Array.from({ length: 8 }, (_, i) => `Játékos ${i + 1}`), start: 501, out: 'double', in: 'straight', legs: 1, format: 'legs', sets: 2, setLegs: 3, camera: true, voice: true }, store.get('settings', {}));
   const saveSettings = () => store.set('settings', S);
   const video = $('#video');
   const log = [];
@@ -22,19 +23,38 @@
 
   document.documentElement.classList.add('js');
   // =============== SETUP ===============
-  $('#heroArt').innerHTML = B.svg();
+  const OUT_TXT = { single: 'Szimpla kiszálló', double: 'Dupla kiszálló', master: 'Mester kiszálló' };
+  function formatText(c) {
+    return c.sets > 0 ? `${c.sets} nyert szettig, szettenként ${c.legs} leg` : c.legs > 1 ? `${c.legs} nyert legig` : 'Egy leg';
+  }
+  function renderPreview() {
+    const names = S.names.slice(0, S.count).map((n, i) => n.trim() || `Játékos ${i + 1}`);
+    const cfg = S.format === 'sets' ? { sets: S.sets, legs: S.setLegs } : { sets: 0, legs: S.legs };
+    const pl = names.length === 2
+      ? `<span class="first">${esc(names[0])}<small>kezd</small></span><span class="vs">vs</span><span>${esc(names[1])}</span>`
+      : names.map((n, i) => `<span${i ? '' : ' class="first"'}>${esc(n)}${i ? '' : '<small>kezd</small>'}</span>`).join('');
+    $('#preview').innerHTML = `<div class="pv-board">${B.svg({ numbers: false })}</div><div class="pv-score">${S.start}</div>
+      <div class="pv-lines"><span>${OUT_TXT[S.out]}${S.in === 'double' ? ', dupla beszálló' : ''}</span><span>${formatText(cfg)}</span></div>
+      <div class="pv-players">${pl}</div>`;
+  }
   function renderSetup() {
-    $('#lCount').textContent = S.legs;
-    $('#lMinus').disabled = S.legs <= 1; $('#lPlus').disabled = S.legs >= 11;
+    const sets = S.format === 'sets';
+    $('#setsRow').hidden = !sets;
+    $('#sCount').textContent = S.sets; $('#sMinus').disabled = S.sets <= 1; $('#sPlus').disabled = S.sets >= 7;
+    const lv = sets ? S.setLegs : S.legs;
+    $('#legsLbl').textContent = sets ? 'Nyert leg egy szetthez' : 'Nyert leg a győzelemhez';
+    $('#lCount').textContent = lv; $('#lMinus').disabled = lv <= 1; $('#lPlus').disabled = lv >= 11;
     $('#pList').innerHTML = Array.from({ length: S.count }, (_, i) =>
-      `<div class="prow" style="--c:${COLORS[i]}"><input type="text" data-i="${i}" value="${esc(S.names[i])}" maxlength="18" enterkeyhint="done" autocomplete="off" aria-label="${i + 1}. játékos neve"><button class="ib" data-del="${i}" aria-label="${i + 1}. játékos törlése"${S.count <= 1 ? ' hidden' : ''}><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>`).join('');
+      `<div class="item prow"><input type="text" data-i="${i}" value="${esc(S.names[i])}" maxlength="18" enterkeyhint="done" autocomplete="off" aria-label="${i + 1}. játékos neve"><button class="ib" data-del="${i}" aria-label="${i + 1}. játékos törlése"${S.count <= 1 ? ' hidden' : ''}><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>`).join('');
     $('#pAdd').disabled = S.count >= 8;
+    $('#pNote').textContent = S.count > 1 ? `${S.count} játékos, ebben a sorrendben dobnak` : 'Egyedül gyakorolsz';
     document.querySelectorAll('#setup .segc').forEach(sc => sc.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(S[sc.dataset.k]) === b.dataset.v))));
     $('#optCam').checked = S.camera; $('#optVoice').checked = S.voice;
     const saved = store.get('match', null);
     $('#resumeBtn').hidden = !(saved && !saved.over && saved.legs);
+    renderPreview();
   }
-  $('#pList').addEventListener('input', e => { const i = +e.target.dataset.i; if (i >= 0) { S.names[i] = e.target.value; saveSettings(); } });
+  $('#pList').addEventListener('input', e => { const i = +e.target.dataset.i; if (i >= 0) { S.names[i] = e.target.value; saveSettings(); renderPreview(); } });
   $('#pList').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
   $('#pList').addEventListener('click', e => {
     const b = e.target.closest('[data-del]'); if (!b || S.count <= 1) return;
@@ -47,8 +67,11 @@
     S.count++; saveSettings(); renderSetup(); buzz(10);
     const inp = $(`#pList input[data-i="${S.count - 1}"]`); if (inp) { inp.focus(); inp.select(); }
   };
-  $('#lMinus').onclick = () => { S.legs = Math.max(1, S.legs - 1); saveSettings(); renderSetup(); };
-  $('#lPlus').onclick = () => { S.legs = Math.min(11, S.legs + 1); saveSettings(); renderSetup(); };
+  const stepLegs = d => { if (S.format === 'sets') S.setLegs = Math.min(11, Math.max(1, S.setLegs + d)); else S.legs = Math.min(11, Math.max(1, S.legs + d)); saveSettings(); renderSetup(); };
+  $('#lMinus').onclick = () => stepLegs(-1);
+  $('#lPlus').onclick = () => stepLegs(1);
+  $('#sMinus').onclick = () => { S.sets = Math.max(1, S.sets - 1); saveSettings(); renderSetup(); };
+  $('#sPlus').onclick = () => { S.sets = Math.min(7, S.sets + 1); saveSettings(); renderSetup(); };
   document.querySelectorAll('#setup .segc').forEach(sc => sc.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const k = sc.dataset.k; S[k] = k === 'start' ? +b.dataset.v : b.dataset.v; saveSettings(); renderSetup();
@@ -65,7 +88,7 @@
     unlockAudio();
     match = G.newMatch({
       players: S.names.slice(0, S.count).map((n, i) => ({ name: n.trim() || `Játékos ${i + 1}`, color: COLORS[i] })),
-      start: S.start, out: S.out, in: S.in, legs: S.legs,
+      start: S.start, out: S.out, in: S.in, legs: S.format === 'sets' ? S.setLegs : S.legs, sets: S.format === 'sets' ? S.sets : 0,
     });
     saveMatch(); enterGame();
   };
@@ -88,12 +111,30 @@
     } catch (e) { /* ignore */ }
   }
   const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* ignore */ } };
-  let huVoice = null;
-  function pickVoice() { try { huVoice = speechSynthesis.getVoices().find(v => /^hu/i.test(v.lang)) || null; } catch (e) { /* ignore */ } }
+  let caller = null;
+  function pickVoice() {
+    try { const vs = speechSynthesis.getVoices(); caller = vs.find(v => /en-GB/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null; } catch (e) { /* ignore */ }
+  }
   if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
   function say(t) {
     if (!S.voice || !window.speechSynthesis) return;
-    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'hu-HU'; if (huVoice) u.voice = huVoice; u.rate = 1.02; speechSynthesis.speak(u); } catch (e) { /* ignore */ }
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'en-GB'; if (caller) u.voice = caller; u.rate = 0.98; speechSynthesis.speak(u); } catch (e) { /* ignore */ }
+  }
+  // the referee's words, as the PDC caller says them
+  const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  function words(n) {
+    if (n < 20) return ONES[n];
+    if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : '');
+    return 'one hundred' + (n % 100 ? ' and ' + words(n % 100) : '');
+  }
+  const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth', 'twenty-first'];
+  const ordinal = n => ORD[n] || n + 'th';
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  function gameShot(r) {
+    if (r.kind === 'match') return ['Game shot', 'and the match'];
+    if (r.kind === 'set') return ['Game shot', `and the ${ordinal(r.setNo)} set`];
+    return ['Game shot', `and the ${ordinal(r.setNo && match.cfg.sets ? r.legInSet : r.legNo)} leg`];
   }
 
   // =============== GAME SCREEN ===============
@@ -110,6 +151,8 @@
     render();
     if (S.camera) startCamera(); else manualMode('A pontokat a gombokkal írd be');
     wake();
+    const st0 = G.state(match);
+    if (!st0.leg.turns.length && st0.legIndex === 0) setTimeout(gameOn, 400);
   }
   function manualMode(msg) {
     $('#game').classList.add('nocam');
@@ -163,7 +206,7 @@
     const d = G.undo(match);
     if (!d) return;
     if (d.src === 'cam' && det) det.popDart();
-    selSlot = -1; buzz(15); closeModal(); changed('undo');
+    selSlot = -1; buzz(15); closeModal(); $('#win').hidden = true; changed('undo');
   };
   $('#nextBtn').onclick = () => { const st = G.state(match); if (st.legWinner != null) { legWon(); return; } nextPlayer(true); };
   $('#quitBtn').onclick = () => openModal(`<div class="mcard" role="dialog" aria-modal="true" aria-labelledby="mTitle"><h2 id="mTitle">Kilépsz a játékból?</h2><p class="lead">Az állás megmarad, később folytathatod</p><div class="mbtns"><button class="btn pri" id="mQuit">Kilépés</button><button class="btn" id="mStay">Maradok</button></div></div>`, {
@@ -180,9 +223,9 @@
     const st = G.state(match);
     render(st, kind, idx);
     if ((kind === 'add' || (kind === 'edit' && st.out)) && st.turn && st.complete) {
-      if (st.out) { tone(880, 0.12); setTimeout(() => tone(1320, 0.18), 120); say(`${st.cfg.players[st.player].name} nyert`); confetti(60); setTimeout(legWon, 900); }
-      else if (st.bust) { tone(180, 0.35, 'sawtooth', 0.12); buzz([60, 40, 60]); say('Bust'); }
-      else { say(String(st.turnPts)); if (st.turnPts === 180) confetti(40); }
+      if (st.out) { tone(880, 0.12); setTimeout(() => tone(1320, 0.18), 120); buzz([40, 60, 120]); setTimeout(legWon, 350); }
+      else if (st.bust) { tone(180, 0.35, 'sawtooth', 0.12); buzz([60, 40, 60]); say('No score'); }
+      else { say(st.turnPts ? cap(words(st.turnPts)) : 'No score'); if (st.turnPts === 180) confetti(40); }
     } else if (kind === 'add') { tone(st.darts[st.darts.length - 1].seg ? 990 : 330, 0.07); buzz(20); }
     syncDet(); updateStatus();
   }
@@ -197,24 +240,58 @@
     render(ns, 'next');
     const p = ns.cfg.players[ns.player], rem = ns.remaining[ns.player];
     tone(520, 0.08); buzz(15);
-    say(rem <= 170 && B.checkout(rem, 3, ns.cfg.out) ? `${p.name}, ${rem}` : p.name);
+    if (rem <= 170 && ns.opened[ns.player] && B.checkout(rem, 3, ns.cfg.out)) say(`${p.name}, you require ${words(rem)}`);
     syncDet(); updateStatus();
     if (manual) dbg('next-manual');
   }
 
+  // checkout: the whole screen celebrates with the PDC call, and the score can still be taken back
   function legWon() {
     const st = G.state(match);
-    if (st.legWinner == null) return;
-    const w = st.cfg.players[st.legWinner], matchOver = st.matchWinner != null;
-    const rows = st.cfg.players.map((p, i) => { const s2 = st.stats[i]; return `<tr><td>${esc(p.name)}</td><td>${s2.legs}</td><td>${fmt1(s2.avg)}</td><td>${s2.hi}</td><td>${s2.c180}</td><td>${s2.bestOut || '–'}</td></tr>`; }).join('');
-    const legsTxt = st.cfg.legs > 1 ? st.cfg.players.map((p, i) => st.stats[i].legs).join('–') : '';
+    if (st.legWinner == null || !st.result) return;
+    const r = st.result, w = st.cfg.players[r.winner];
+    const [c1, c2] = gameShot(r);
+    const sets = st.cfg.sets > 0, P = st.cfg.players;
+    const score = arr => arr.join('–');
+    let sub = `${st.turnPts} pontos kiszálló`;
+    if (r.kind === 'match') sub += sets ? `, ${score(st.stats.map(x => x.sets))} szettben` : `, ${score(st.stats.map(x => x.legs))} legben`;
+    else if (r.kind === 'set') sub += `, a szettek állása ${score(st.stats.map(x => x.sets))}`;
+    else if (sets) sub += `, ${score(st.stats.map(x => x.setLegs))} ebben a szettben`;
+    else if (st.cfg.legs > 1) sub += `, ${score(st.stats.map(x => x.legs))} legben`;
+    $('#winCall').textContent = c1; $('#winCall2').textContent = c2;
+    $('#winName').textContent = w.name; $('#winSub').textContent = sub;
+    const wv = $('#win'); wv.className = 'win ' + r.kind; wv.hidden = false;
+    wv.style.animation = 'none'; void wv.offsetWidth; wv.style.animation = '';
+    $('#winGo').innerHTML = `${r.kind === 'match' ? 'Eredmények' : r.kind === 'set' ? 'Következő szett' : 'Következő leg'}<svg class="ic" aria-hidden="true"><use href="#i-next"/></svg>`;
+    say(`${c1}, ${c2}, ${w.name}`);
+    setTimeout(() => confetti(r.kind === 'leg' ? 50 : 90), 220);
+    syncDet(); updateStatus();
+    void P;
+  }
+  $('#winUndo').onclick = () => { $('#win').hidden = true; $('#undoBtn').click(); };
+  $('#winGo').onclick = () => {
+    const st = G.state(match);
+    $('#win').hidden = true;
+    if (st.result && st.result.kind === 'match') { matchSummary(); return; }
+    G.nextLeg(match); if (det) det.newTurn(); saveMatch();
+    render(G.state(match), 'next'); syncDet(); updateStatus(); gameOn();
+  };
+  function gameOn() {
+    const st = G.state(match), p = st.cfg.players[st.player];
+    const t = $('#toast'); t.innerHTML = `<b>Game on</b><span>${esc(p.name)} kezd</span>`;
+    t.hidden = false; t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+    clearTimeout(gameOn.t); gameOn.t = setTimeout(() => { t.hidden = true; }, 1700);
+    say(`${p.name} to throw first. Game on`);
+  }
+  function matchSummary() {
+    const st = G.state(match);
+    const w = st.cfg.players[st.matchWinner], sets = st.cfg.sets > 0;
+    const rows = st.cfg.players.map((p, i) => { const s2 = st.stats[i]; return `<tr><td>${esc(p.name)}</td>${sets ? `<td>${s2.sets}</td>` : ''}<td>${s2.legs}</td><td>${fmt1(s2.avg)}</td><td>${s2.hi}</td><td>${s2.c180}</td><td>${s2.bestOut || '–'}</td></tr>`; }).join('');
     openModal(`<div class="mcard" role="dialog" aria-modal="true" aria-labelledby="mTitle">
-      <h2 id="mTitle"><span class="hl" style="--c:${w.color}">${esc(w.name)}</span> ${matchOver ? 'nyerte a meccset' : 'nyerte a leget'}</h2>
-      <p class="lead">${st.turnPts} pontos kiszálló${legsTxt ? `, az állás ${legsTxt}` : ''}</p>
-      <table class="st"><thead><tr><th>Játékos</th><th>Leg</th><th>Átlag</th><th>Legjobb kör</th><th>180</th><th>Kiszálló</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="mbtns">${matchOver ? '<button class="btn pri" id="mAgain">Visszavágó</button><button class="btn" id="mNew">Új játék</button>' : '<button class="btn pri" id="mNext">Következő leg</button>'}<button class="btn soft" id="mUndo">Utolsó nyíl visszavonása</button></div></div>`, {
-      mNext: () => { closeModal(); G.nextLeg(match); if (det) det.newTurn(); saveMatch(); render(G.state(match), 'next'); syncDet(); updateStatus(); },
-      mAgain: () => { closeModal(); const cfg = match.cfg; match = G.newMatch(cfg); saveMatch(); if (det) det.newTurn(); render(G.state(match), 'next'); syncDet(); updateStatus(); },
+      <h2 id="mTitle"><span class="hl">${esc(w.name)}</span> nyerte a meccset</h2>
+      <table class="st"><thead><tr><th>Játékos</th>${sets ? '<th>Szett</th>' : ''}<th>Leg</th><th>Átlag</th><th>Legjobb kör</th><th>180</th><th>Kiszálló</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="mbtns"><button class="btn go" id="mAgain">Visszavágó</button><button class="btn" id="mNew">Új meccs</button><button class="btn soft" id="mUndo">Utolsó nyíl visszavonása</button></div></div>`, {
+      mAgain: () => { closeModal(); const cfg = match.cfg; match = G.newMatch(cfg); saveMatch(); if (det) det.newTurn(); render(G.state(match), 'next'); syncDet(); updateStatus(); gameOn(); },
       mNew: () => { closeModal(); match.over = true; saveMatch(); leaveGame(); },
       mUndo: () => { closeModal(); $('#undoBtn').click(); },
     });
@@ -241,16 +318,6 @@
       if (k < 1) remAnim = requestAnimationFrame(step);
     };
     remAnim = requestAnimationFrame(step);
-  }
-  function wipeTo(color) {
-    const sc = $('#score'), w = $('#wipe');
-    if (reduced() || !w.animate) { sc.style.setProperty('--pc', color); return; }
-    const r = sc.getBoundingClientRect();
-    const src = [$('#nextBtn'), $('#keys [data-a="next"]')].map(b => b.getBoundingClientRect()).find(b => b.width) || { left: r.left + r.width / 2, top: r.bottom, width: 0, height: 0 };
-    const x = src.left + src.width / 2 - r.left, y = src.top + src.height / 2 - r.top, R = Math.hypot(r.width, r.height) * 1.1;
-    w.style.setProperty('--wc', color);
-    const a = w.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${R}px at ${x}px ${y}px)` }], { duration: 560, easing: 'cubic-bezier(.22,1,.36,1)' });
-    a.onfinish = () => { sc.style.setProperty('--pc', color); w.style.setProperty('--wc', 'transparent'); };
   }
   function confetti(n) {
     if (reduced()) return;
@@ -322,26 +389,28 @@
   }
   function render(st = G.state(match), kind = '', idx = -1) {
     const P = st.cfg.players, p = P[st.player], sc = $('#score');
-    if (kind === 'next' && lastPlayer !== -1 && lastPlayer !== st.player) wipeTo(p.color); else sc.style.setProperty('--pc', p.color);
+    if (kind === 'next' && lastPlayer !== -1 && !reduced()) { const mn = $('#main'); mn.classList.remove('swap'); void mn.offsetWidth; mn.classList.add('swap'); }
     sc.classList.toggle('bust', st.bust);
-    $('#players').innerHTML = P.length > 1 ? P.map((q, i) => `<div class="pchip${i === st.player ? ' on' : ''}"><span>${esc(q.name)}</span>${st.cfg.legs > 1 ? `<span class="lg">${st.stats[i].legs} leg</span>` : ''}<b>${st.remaining[i]}</b></div>`).join('') : '';
+    const sets = st.cfg.sets > 0;
+    const sub = i => sets ? `${st.stats[i].sets} szett, ${st.stats[i].setLegs} leg` : st.cfg.legs > 1 ? `${st.stats[i].legs} leg` : '';
+    $('#players').innerHTML = P.length > 1 || sets || st.cfg.legs > 1 ? P.map((q, i) => `<div class="pchip${i === st.player ? ' on' : ''}"><span class="nm"><span>${esc(q.name)}</span>${sub(i) ? `<small>${sub(i)}</small>` : ''}</span><b>${st.remaining[i]}</b></div>`).join('') : '';
     const on = $('#players .pchip.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const rem = st.bust ? st.before : st.remaining[st.player];
     if (shownRem === null || lastPlayer !== st.player || kind === 'next' || reduced()) setRem(rem); else if (rem !== shownRem) tweenRem(rem);
     if (kind === 'add' && st.bust) shake();
     lastPlayer = st.player;
     const s = st.stats[st.player];
-    $('#who').innerHTML = `${esc(p.name)}<small>Átlag ${fmt1(s.avg)}${st.cfg.legs > 1 ? `, ${s.legs}/${st.cfg.legs} leg` : ''}</small>`;
+    $('#who').textContent = p.name;
+    $('#avg').innerHTML = `<small>Átlag</small><b>${fmt1(s.avg)}</b>`;
     renderCheckout(st, rem);
     let h = '';
     for (let i = 0; i < 3; i++) {
       const d = st.darts[i];
-      const low = d && d.src === 'cam' && d.conf != null && d.conf < 0.35;
       const pop = (kind === 'add' && i === st.darts.length - 1) || (kind === 'edit' && i === idx);
       const cls = ['tile', d ? '' : 'empty', !d && i === st.darts.length && !st.complete ? 'next' : '', selSlot === i ? 'sel' : '', pop ? 'pop' : ''].filter(Boolean).join(' ');
       const rc = ringColor(d), lb = d ? (d.seg === 0 ? 'Mellé' : B.label(d)) : '';
       h += `<button class="${cls}" data-i="${i}" aria-label="${d ? `${i + 1}. nyíl, ${lb}, koppints a javításhoz` : `${i + 1}. nyíl beírása`}">` + (d
-        ? `<span class="v">${lb}</span><span class="p">${B.val(d)} pont</span>${low ? '<span class="q" title="Ellenőrizd">?</span>' : d.src === 'cam' ? '<svg class="ic cam" aria-hidden="true"><use href="#i-cam"/></svg>' : ''}${rc ? `<span class="ring" style="--rc:${rc}"></span>` : ''}`
+        ? `<span class="v">${lb}</span><span class="p">${B.val(d)} pont</span>${rc ? `<span class="ring" style="--rc:${rc}"></span>` : ''}`
         : `<span class="v">${i + 1}. nyíl</span>`) + '</button>';
     }
     h += `<div class="tot"><span class="p">Kör</span><span class="v">${st.bust ? 0 : st.turnPts}</span></div>`;
@@ -815,6 +884,21 @@
   async function wake() { try { if (navigator.wakeLock) wl = await navigator.wakeLock.request('screen'); } catch (e) { wl = null; } }
   function unwake() { try { if (wl) wl.release(); } catch (e) { /* ignore */ } wl = null; }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('#game').hidden) wake(); });
+
+  // =============== INSTALL (home screen) ===============
+  let installEvt = null;
+  const standalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function updateInstall() { $('#installBtn').hidden = standalone() || window.self !== window.top || !(installEvt || isIOS); }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; updateInstall(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; updateInstall(); });
+  $('#installBtn').onclick = async () => {
+    if (installEvt) { installEvt.prompt(); try { await installEvt.userChoice; } catch (e) { /* ignore */ } installEvt = null; updateInstall(); return; }
+    openModal(`<div class="mcard" role="dialog" aria-modal="true" aria-labelledby="mTitle"><h2 id="mTitle">Telepítés a főképernyőre</h2>
+      <ol><li>Koppints a Safari alsó sávjában a Megosztás gombra</li><li>Görgess le, és válaszd a Főképernyőhöz adás lehetőséget</li><li>Koppints a Hozzáadás gombra, és a Darts Pro saját ikonnal, teljes képernyőn indul</li></ol>
+      <div class="mbtns"><button class="btn pri" id="mOk">Rendben</button></div></div>`, { mOk: closeModal });
+  };
+  updateInstall();
 
   // =============== INIT ===============
   renderSetup();

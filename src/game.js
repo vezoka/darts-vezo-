@@ -30,12 +30,15 @@
   // Full derived state
   function state(m) {
     const cfg = m.cfg, n = cfg.players.length;
-    const stats = cfg.players.map(() => ({ pts: 0, darts: 0, legs: 0, hi: 0, c180: 0, c140: 0, c100: 0, bestOut: 0, first9: [] }));
-    let leg = null, rem = null, opened = null, last = null;
+    const stats = cfg.players.map(() => ({ pts: 0, darts: 0, legs: 0, setLegs: 0, sets: 0, hi: 0, c180: 0, c140: 0, c100: 0, bestOut: 0 }));
+    const setMode = cfg.sets > 0;
+    let leg = null, rem = null, opened = null, last = null, setNo = 1, legInSet = 0, lastWin = null;
     m.legs.forEach((L, li) => {
       rem = cfg.players.map(() => cfg.start);
       opened = cfg.players.map(() => cfg.in !== 'double');
       L.winner = null;
+      legInSet++;
+      L.setNo = setNo; L.legInSet = legInSet; L.legNo = li + 1;
       L.turns.forEach(t => {
         const e = evalTurn(t, rem[t.p], opened[t.p], cfg);
         t._e = e; t._before = rem[t.p];
@@ -46,8 +49,20 @@
           st.hi = Math.max(st.hi, e.pts);
           if (e.pts === 180) st.c180++; else if (e.pts >= 140) st.c140++; else if (e.pts >= 100) st.c100++;
         }
-        if (e.out) { L.winner = t.p; st.legs++; st.bestOut = Math.max(st.bestOut, e.pts); }
+        if (e.out) { L.winner = t.p; st.legs++; st.setLegs++; st.bestOut = Math.max(st.bestOut, e.pts); }
       });
+      if (L.winner != null) {
+        // what this leg decided, for the caller: leg, set or match
+        const w = L.winner, ws = stats[w];
+        let kind = 'leg';
+        if (setMode && ws.setLegs >= cfg.legs) {
+          ws.sets++; kind = 'set';
+          if (ws.sets >= cfg.sets) kind = 'match';
+        } else if (!setMode && ws.legs >= cfg.legs) kind = 'match';
+        L.result = { kind, winner: w, setNo, legInSet, legNo: li + 1 };
+        lastWin = L.result;
+        if (kind === 'set' || kind === 'match') { if (li < m.legs.length - 1) { stats.forEach(x => { x.setLegs = 0; }); setNo++; legInSet = 0; } }
+      }
       leg = L; last = li;
     });
     const L = leg;
@@ -59,8 +74,7 @@
       player = lastTurn ? (lastTurn.p + 1) % n : L.starter;
     }
     const e = cur ? cur._e : { pts: 0, bust: false, out: false, used: 0, complete: false };
-    const legsToWin = cfg.legs;
-    const matchWinner = stats.findIndex(s => s.legs >= legsToWin);
+    const matchWinner = L.result && L.result.kind === 'match' ? L.result.winner : -1;
     return {
       cfg, n, legIndex: last, leg: L, player, turn: cur,
       darts: cur ? cur.darts : [], turnPts: e.pts, bust: e.bust, out: e.out, complete: e.complete,
@@ -68,7 +82,8 @@
       before: cur ? cur._before : rem[player],
       opened,
       stats: stats.map(s => ({ ...s, avg: s.darts ? (s.pts / s.darts) * 3 : 0 })),
-      legWinner: L.winner, matchWinner: matchWinner >= 0 ? matchWinner : null,
+      legWinner: L.winner, matchWinner: matchWinner >= 0 ? matchWinner : null, result: L.result || null,
+      setNo: L.setNo, legInSet: L.legInSet, setMode,
     };
   }
 

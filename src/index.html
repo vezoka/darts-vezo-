@@ -27,6 +27,7 @@
   <symbol id="i-rotl" viewBox="0 0 24 24"><path d="M4 4v5h5"/><path d="M5.3 14.5A7.5 7.5 0 1 0 6 8.2L4 9"/></symbol>
   <symbol id="i-rotr" viewBox="0 0 24 24"><path d="M20 4v5h-5"/><path d="M18.7 14.5A7.5 7.5 0 1 1 18 8.2L20 9"/></symbol>
   <symbol id="i-switch" viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h2l1.6-2h5.8l1.6 2h2A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M9 12.5a3 3 0 0 1 5.2-2M15 13.5a3 3 0 0 1-5.2 2M14.5 8.5v2h-2M9.5 17.5v-2h2"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
@@ -36,44 +37,53 @@
 <!-- ================= SETUP ================= -->
 <section id="setup" class="screen">
   <div class="wrap">
-    <header class="head">
-      <div class="art" id="heroArt" aria-hidden="true"></div>
-      <h1>Darts Pro</h1>
-      <p class="lead">Beállítod a játékot, a kamera pedig nyilanként számolja a pontokat</p>
+    <header class="topbar">
+      <span class="wordmark">Darts Pro</span>
+      <button class="btn sm soft" id="installBtn" hidden><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Telepítés</button>
     </header>
 
+    <div class="preview" id="preview" aria-live="polite"></div>
+
     <section class="group" aria-labelledby="hPlayers">
-      <h2 id="hPlayers">Ki játszik?</h2>
-      <div class="plist" id="pList"></div>
+      <div class="ghead"><h2 id="hPlayers">Játékosok</h2><span class="gnote" id="pNote"></span></div>
+      <div class="list" id="pList"></div>
       <button class="addp" id="pAdd"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Játékos hozzáadása</button>
     </section>
 
     <section class="group" aria-labelledby="hGame">
-      <h2 id="hGame">Játék</h2>
-      <div class="opt"><span class="lbl">Kezdő pontszám</span>
-        <div class="segc big" data-k="start"><button data-v="301">301</button><button data-v="501">501</button><button data-v="701">701</button></div></div>
-      <div class="opt"><span class="lbl">Kiszálló</span>
-        <div class="segc" data-k="out"><button data-v="single">Szimpla</button><button data-v="double">Dupla</button><button data-v="master">Mester</button></div></div>
-      <div class="opt"><span class="lbl">Beszálló</span>
-        <div class="segc" data-k="in"><button data-v="straight">Szabad</button><button data-v="double">Dupla</button></div></div>
-      <div class="opt line"><span class="lbl">Nyert leg a győzelemhez</span>
-        <span class="stepper"><button id="lMinus" aria-label="Kevesebb leg"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><span class="num" id="lCount">1</span><button id="lPlus" aria-label="Több leg"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button></span></div>
+      <h2 id="hGame">Játékmód</h2>
+      <div class="list">
+        <div class="item col"><span class="lbl">Kezdő pontszám</span>
+          <div class="segc big" data-k="start"><button data-v="301">301</button><button data-v="501">501</button><button data-v="701">701</button></div></div>
+        <div class="item col"><span class="lbl">Kiszálló</span>
+          <div class="segc" data-k="out"><button data-v="single">Szimpla</button><button data-v="double">Dupla</button><button data-v="master">Mester</button></div></div>
+        <div class="item col"><span class="lbl">Beszálló</span>
+          <div class="segc" data-k="in"><button data-v="straight">Szabad</button><button data-v="double">Dupla</button></div></div>
+        <div class="item col"><span class="lbl">Formátum</span>
+          <div class="segc" data-k="format"><button data-v="legs">Legek</button><button data-v="sets">Szettek</button></div></div>
+        <div class="item" id="setsRow"><span class="lbl">Nyert szett a győzelemhez</span>
+          <span class="stepper"><button id="sMinus" aria-label="Kevesebb szett"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><span class="num" id="sCount">2</span><button id="sPlus" aria-label="Több szett"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button></span></div>
+        <div class="item"><span class="lbl" id="legsLbl">Nyert leg a győzelemhez</span>
+          <span class="stepper"><button id="lMinus" aria-label="Kevesebb leg"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><span class="num" id="lCount">1</span><button id="lPlus" aria-label="Több leg"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button></span></div>
+      </div>
     </section>
 
     <section class="group" aria-labelledby="hCam">
-      <h2 id="hCam">Kamera</h2>
-      <label class="opt line"><span class="lbl">Automatikus pontozás</span><input type="checkbox" class="sw" id="optCam"></label>
-      <label class="opt line"><span class="lbl">Hangos bemondás</span><input type="checkbox" class="sw" id="optVoice"></label>
-      <div class="tip">
-        <svg viewBox="0 0 96 72" aria-hidden="true"><rect x="10" y="8" width="4" height="56" rx="2" class="t-wall"/><ellipse cx="18" cy="36" rx="5" ry="18" class="t-red"/><ellipse cx="18" cy="36" rx="3.4" ry="12" class="t-dark"/><ellipse cx="18" cy="36" rx="1.6" ry="5" class="t-green"/><path d="M18 36H88" class="t-axis"/><path d="M18 36 76 58" class="t-ray"/><path d="M58 36a40 40 0 0 1-2.8 14.6" class="t-arc"/><text x="62" y="49" class="t-txt">45°</text><rect x="74" y="52" width="12" height="18" rx="3" class="t-phone"/></svg>
-        <p>Tedd a telefont kb. 45°-ban oldalra, a tábla közepének magasságába vagy kicsit alá, 1 és 1,3 méter közé. Fontos, hogy stabilan álljon.</p>
+      <h2 id="hCam">Kamera és hang</h2>
+      <div class="list">
+        <label class="item"><span class="lbl">Automatikus pontozás<small>A kamera nyilanként számol, és megvárja, amíg kiveszed a nyilakat</small></span><input type="checkbox" class="sw" id="optCam"></label>
+        <label class="item"><span class="lbl">Bemondó<small>PDC-stílusú angol bemondás, mint a tévében</small></span><input type="checkbox" class="sw" id="optVoice"></label>
+        <div class="item tip">
+          <svg viewBox="0 0 96 72" aria-hidden="true"><rect x="10" y="8" width="4" height="56" rx="2" class="t-wall"/><ellipse cx="18" cy="36" rx="5" ry="18" class="t-red"/><ellipse cx="18" cy="36" rx="3.4" ry="12" class="t-dark"/><ellipse cx="18" cy="36" rx="1.6" ry="5" class="t-green"/><path d="M18 36H88" class="t-axis"/><path d="M18 36 76 58" class="t-ray"/><path d="M58 36a40 40 0 0 1-2.8 14.6" class="t-arc"/><text x="62" y="49" class="t-txt">45°</text><rect x="74" y="52" width="12" height="18" rx="3" class="t-phone"/></svg>
+          <p>A telefon kb. 45°-ban oldalt álljon, a tábla közepének magasságában vagy kicsit alatta, 1 és 1,3 méter között</p>
+        </div>
       </div>
     </section>
     <p class="note" id="envNote"></p>
   </div>
   <div class="dock">
     <button class="btn ghost" id="resumeBtn" hidden>Folytatás</button>
-    <button class="btn pri" id="startBtn">Játék indítása<svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button>
+    <button class="btn go" id="startBtn">Meccs indítása<svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button>
   </div>
 </section>
 
@@ -91,9 +101,10 @@
   </div>
 
   <div id="score">
-    <div class="wipe" id="wipe" aria-hidden="true"></div>
+    <div class="toast" id="toast" hidden></div>
     <div class="players" id="players"></div>
-    <div class="main">
+    <div class="main" id="main">
+      <div class="avg" id="avg"><small>Átlag</small><b>0,0</b></div>
       <div class="co" id="co" aria-live="polite"></div>
       <div class="remain" id="remain">501</div>
       <div class="who" id="who"></div>
@@ -131,6 +142,15 @@
   </div>
 </section>
 
+<div id="win" class="win" hidden role="dialog" aria-modal="true" aria-labelledby="winCall">
+  <div class="win-in">
+    <p class="w-call" id="winCall">Game shot</p>
+    <p class="w-call2" id="winCall2">and the first leg</p>
+    <p class="w-name" id="winName">Anna</p>
+    <p class="w-sub" id="winSub"></p>
+    <div class="w-btns"><button class="btn soft" id="winUndo"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg>Téves volt, vissza</button><button class="btn pri" id="winGo">Tovább<svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button></div>
+  </div>
+</div>
 <div id="modal" class="modal" hidden></div>
 <video id="video" playsinline muted autoplay style="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0"></video>
 
