@@ -620,7 +620,7 @@
   }
 
   // diagnostics: press and hold the status pill; shows what the detector sees (for a screenshot when something is off)
-  let diagOn = localStorage.getItem('dp-diag') === '1', diagN = 0, holdT = 0;
+  let diagOn = localStorage.getItem('dp-diag') !== '0', diagN = 0, holdT = 0;
   const pill = $('#statusPill');
   pill.addEventListener('pointerdown', () => { clearTimeout(holdT); holdT = setTimeout(() => { diagOn = !diagOn; localStorage.setItem('dp-diag', diagOn ? '1' : '0'); tone(diagOn ? 880 : 440, 0.08); renderDiag(); }, 700); });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => pill.addEventListener(t, () => clearTimeout(holdT)));
@@ -633,7 +633,9 @@
       `${det.worker ? 'háttérszál' : 'főszál' + (det.workerLost ? ' (' + det.workerLost + ')' : '')} · mód ${det.mode} · ${det.debug && det.debug.evalMs || 0} ms`,
       `mozgás ${(det.motion * 100).toFixed(2)}% · küszöb ${(Math.max(0.003, det.floor * 3) * 100).toFixed(2)}% · csend ${det.quiet} · ember ${det.person ? 'igen' : 'nem'}`,
       `utolsó: ${last.r || '-'}${last.area != null ? ' ' + last.area + 'px' : ''}${last.el ? ' el ' + last.el : ''} · nyíl ${det.worker ? det.nDarts || 0 : det.darts.length}`,
-      lastDart ? `esemény: ${lastDart[2]} ${lastDart[3] || ''} ${lastDart[4] || ''}` : 'esemény: -'
+      lastDart ? `esemény: ${lastDart[2]} ${lastDart[3] || ''} ${lastDart[4] || ''}` : 'esemény: -',
+      `kép ${video.videoWidth}x${video.videoHeight} · elemzés ${det.W}x${det.Hh} · min ${Math.round(det.minA || 0)}px · fény ${det.dmed || 0}`,
+      ev.slice(-4).map(e => `${e.r} ${e.area != null ? e.area : ''}${e.n0 != null ? '/' + e.n0 : ''}${e.el ? ' el' + e.el : ''}`).join(' | ')
     ].join('\n');
     if (el.hidden) el.hidden = false;
   }
