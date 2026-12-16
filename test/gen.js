@@ -19,7 +19,7 @@ const PERSON = [[15.5, 18.0, 16.7], [28.5, 31.0, 29.7]]; // start, end, darts re
   const b = await chromium.launch();
   const p = await b.newPage();
   await p.addScriptTag({ path: path.join(__dirname, 'render.js') });
-  await p.evaluate(o => { window.S = makeScene(o); }, { W: +W, H: +H, az: +az, el: +el, dist: +dist, shadow: shadow === '1', light: true, roll: +roll, target: [10, -15, 0] });
+  await p.evaluate(o => { window.S = makeScene(o); }, { W: +W, H: +H, az: +az, el: +el, dist: +dist, shadow: shadow === '1', light: true, roll: +roll, target: [10, -15, 0], noise: +(process.env.NOISE || 0.05), flicker: +(process.env.FLICKER || 0), q: +(process.env.Q || 0.8) });
   const fd = fs.openSync(path.join(OUT, name + '.mjpeg'), 'w');
   let bytes = 0;
   for (let i = 0; i < FPS * DUR; i++) {

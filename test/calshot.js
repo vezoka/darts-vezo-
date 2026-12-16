@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 const DIR = '/tmp/claude-0/s/858906244522/scratchpad/';
 (async () => {
-  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${DIR}sim/hd.mjpeg`] });
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${DIR}sim/noisy.mjpeg`] });
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, permissions: ['camera'] });
   const p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));

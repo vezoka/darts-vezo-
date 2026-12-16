@@ -556,7 +556,7 @@
       if (!cam.ready) return;
       if (calUI.open) { autoT = setTimeout(run, 500); return; }
       const r = runDetect();
-      if (r && r.ok && r.q.checks[0].ok && r.q.checks[3].warn) {
+      if (r && r.ok && calib.reason === 'ok') {
         if (autoPrev && agree(autoPrev, r.Hv)) { applyCalib(r.Hv, r.score); return; }
         autoPrev = r.Hv;
       } else autoPrev = null;
@@ -574,8 +574,9 @@
     r.Hv = toVideo(r.H, sx, sy);
     r.q = V.assess(r.Hv, video.videoWidth, video.videoHeight, r.score, r.lum);
     calib.q = r.q;
-    calib.reason = !r.q.checks[0].ok ? 'weak' : !r.q.checks[3].warn ? 'frame' : 'ok';
-    dbg('detect', r.score.toFixed(3), r.q.pose.tilt.toFixed(1), r.q.pose.el.toFixed(1), Math.round(dt));
+    const sz = r.q.checks.find(c => c.id === 'size');
+    calib.reason = r.score <= 0.36 ? 'weak' : !sz.warn ? 'frame' : 'ok';
+    dbg('detect', r.score.toFixed(3), r.q.view.toFixed(1), Math.round(dt));
     return r;
   }
   function applyCalib(Hv, score, restored) {
@@ -606,9 +607,9 @@
     if (calib.state === 'ok' && det.mode === 'throw' && det.quiet > 20 && now - checkT > 5000) {
       checkT = now;
       const r = scoreOn(calib.H);
-      if (r.score < Math.max(0.22, calib.score * 0.55)) calib.bad++; else calib.bad = 0;
+      if (r.score < Math.max(0.2, calib.score * 0.5)) calib.bad++; else calib.bad = 0;
       dbg('check', r.score.toFixed(3), calib.bad);
-      if (calib.bad >= 2) { calib.state = 'moved'; calib.H = null; tone(220, 0.3, 'triangle'); say('A kamera elmozdult'); startAutoCal(); }
+      if (calib.bad >= 3) { calib.state = 'moved'; calib.H = null; tone(220, 0.3, 'triangle'); startAutoCal(); }
     }
     updateStatus();
   }
@@ -642,17 +643,22 @@
     $('#statusPill').style.setProperty('--st', c); $('#statusTxt').textContent = t;
   }
   const REASON = {
-    search: 'Tábla keresése', noboard: 'Nem látom a táblát', partial: 'A tábla csak részben látszik', dark: 'Kevés a fény',
-    weak: 'Bizonytalan felismerés', frame: 'A tábla kilóg a képből',
+    search: 'Tábla keresése', ok: 'Tábla keresése', noboard: 'Nem látom a táblát', partial: 'A tábla csak részben látszik', dark: 'Kevés a fény',
+    weak: 'Tábla keresése', frame: 'A tábla széle kilóg a képből',
   };
+  const stable = { key: '', since: 0 };
   function updateStatus() {
     if ($('#game').hidden || !cam.ready) return;
     $('#pauseBtn').hidden = calib.state !== 'ok';
     const st = G.state(match), nextName = st.cfg.players[(st.player + 1) % st.n].name;
     let hint = '';
     if (calib.state !== 'ok') {
-      setStatus(calib.state === 'moved' ? 'A kamera elmozdult, újrakeresés' : (REASON[calib.reason] || 'Tábla keresése'), calib.reason === 'search' ? SEMI.mute : SEMI.warn);
-      const bad = (calib.reason === 'weak' || calib.reason === 'frame') && calib.q && calib.q.checks.find(c => !c.warn && c.hint);
+      // only speak up about a problem once it has lasted a while: no flickering messages
+      const now = performance.now();
+      if (calib.reason !== stable.key) { stable.key = calib.reason; stable.since = now; }
+      const shown = now - stable.since > 2500 ? calib.reason : 'search';
+      setStatus(calib.state === 'moved' ? 'A kamera elmozdult, újrakeresés' : (REASON[shown] || 'Tábla keresése'), shown === 'search' || shown === 'ok' ? SEMI.mute : SEMI.warn);
+      const bad = shown === 'frame' && calib.q && calib.q.checks.find(c => !c.warn && c.hint);
       hint = bad ? bad.hint : 'Irányítsd a kamerát a táblára, kb. 45°-ból';
     } else if (paused) {
       setStatus('Szünetel, írd be gombokkal', SEMI.mute);
@@ -660,12 +666,8 @@
       setStatus('Leg vége', SEMI.pos);
     } else if (st.turn && st.complete) {
       setStatus('Vedd ki a nyilakat', SEMI.ink); hint = `Utána ${nextName} jön`;
-    } else if (det && det.motion > 0.0022) {
-      setStatus('Mozgást látok', SEMI.warn);
     } else {
       setStatus('Dobásra kész', SEMI.pos); hint = `${st.darts.length + 1}. nyíl jön`;
-      const w = calib.q && calib.q.checks.find(c => !c.ok && c.hint);
-      if (w) hint = w.hint;
     }
     $('#camHint').textContent = hint;
   }
@@ -762,7 +764,8 @@
   $('#cam .view').addEventListener('click', openCal);
   function openCal() {
     if (!cam.ready) { if (S.camera) startCamera(); return; }
-    calUI.open = true; calUI.H = calib.H ? calib.H.slice() : null; calUI.manual = !!calib.H; calUI.drag = -1; calV = null;
+    calUI.open = true; calUI.H = calib.H ? calib.H.slice() : null; calUI.manual = !!calib.H; calUI.drag = -1; calV = null; calUI.edit = false; calUI.prev = null;
+    $('#calEdit').setAttribute('aria-pressed', 'false');
     show('calib'); syncDet(); renderChecks(calib.H ? calib.q : null);
     calMsg(calib.H ? 'Kalibrálva, ellenőrizd a számokat' : 'Tábla keresése', calib.H ? SEMI.pos : SEMI.mute);
     calLoop();
@@ -778,14 +781,14 @@
   }
   $('#calCancel').onclick = () => closeCal(false);
   $('#calDone').onclick = () => closeCal(true);
-  $('#calAuto').onclick = () => { calUI.manual = false; calUI.H = null; calMsg('Tábla keresése', SEMI.mute); clearTimeout(calUI.timer); calLoop(); };
-  $('#rotL').onclick = () => { if (calUI.H) { calUI.H = H3.mul(calUI.H, H3.rot(18)); calUI.manual = true; updateCalChecks(); } };
+  $('#calAuto').onclick = () => { calUI.manual = false; calUI.edit = false; calUI.prev = null; $('#calEdit').setAttribute('aria-pressed', 'false'); calUI.H = null; calMsg('Tábla keresése', SEMI.mute); clearTimeout(calUI.timer); calLoop(); };
+  $('#calEdit').onclick = () => { calUI.edit = !calUI.edit; if (calUI.edit) calUI.manual = true; $('#calEdit').setAttribute('aria-pressed', String(calUI.edit)); };
   $('#rotR').onclick = () => { if (calUI.H) { calUI.H = H3.mul(calUI.H, H3.rot(-18)); calUI.manual = true; updateCalChecks(); } };
   function calMsg(t, c) { const m = { [SEMI.pos]: ONP.pos, [SEMI.warn]: ONP.warn, [SEMI.neg]: ONP.neg, [SEMI.mute]: ONP.mute }; $('#calMsg .mt').textContent = t; $('#calMsg').style.setProperty('--st', m[c] || c); }
   function renderChecks(q) {
     $('#calChecks').innerHTML = q ? q.checks.map(c => `<div class="chk" style="--st:${c.ok ? ONP.pos : c.warn ? ONP.warn : ONP.neg}"><small>${c.label}</small><b>${esc(c.value)}</b></div>`).join('') : '';
     const h = q && q.checks.find(c => !c.ok && c.hint);
-    $('#calSub').textContent = h ? h.hint : 'A 4 fogópontot húzd a dupla gyűrű külső szélére a 20, 6, 3 és 11 közepén. A sárga 20-asnak a tábla 20-asán kell lennie';
+    $('#calSub').textContent = h ? h.hint : calUI.edit ? 'Húzd a 4 pontot a dupla gyűrű külső szélére a 20, 6, 3 és 11 közepén' : 'A kamera magától igazodik a táblához. Ha a sárga 20-as nem a tábla 20-asán van, nyomd meg a Forgatás gombot';
   }
   function updateCalChecks() {
     if (!calUI.H) return;
@@ -799,8 +802,15 @@
     if (!calUI.manual && calUI.drag < 0 && cam.ready) {
       const r = runDetect();
       if (r.ok) {
+        const good = calib.reason === 'ok', again = good && calUI.prev && agree(calUI.prev, r.Hv);
+        calUI.prev = good ? r.Hv : null;
         calUI.H = r.Hv; renderChecks(r.q);
-        calMsg(r.q.ok ? 'Megvan a tábla, nyomd meg a Kész gombot' : 'Megvan a tábla, de nézd meg a tippet', r.q.ok ? SEMI.pos : SEMI.warn);
+        if (again) {
+          calMsg('Megvan a tábla', SEMI.pos);
+          $('#calSub').textContent = 'Kalibrálva, mehet a játék';
+          calUI.manual = true; calUI.timer = setTimeout(() => closeCal(true), 900); return;
+        }
+        calMsg(good ? 'Megvan a tábla, még egy pillanat' : 'Látom a táblát, keresem a pontos helyét', good ? SEMI.pos : SEMI.mute);
       } else { calMsg(REASON[r.reason] || 'Nem látom a táblát', SEMI.warn); renderChecks(null); $('#calSub').textContent = 'Irányítsd a kamerát a táblára kb. 45°-ból oldalról, középmagasságból vagy kicsit alulról, nagyjából 1,2 méterről'; }
     }
     calUI.timer = setTimeout(calLoop, 450);
@@ -834,7 +844,7 @@
     if (!calUI.H) return;
     drawWire(calX, calUI.H, m, { color: 'rgba(237,237,237,.8)', lw: 1.25, numbers: true });
     const pts = V.refPts(calUI.H);
-    pts.forEach(([x, y], i) => {
+    if (calUI.edit) pts.forEach(([x, y], i) => {
       const X = x * m.k + m.ox, Y = y * m.k + m.oy;
       calX.beginPath(); calX.arc(X, Y, i === calUI.drag ? 15 : 11, 0, 2 * Math.PI);
       calX.fillStyle = 'rgba(20,20,21,.55)'; calX.fill(); calX.lineWidth = 2.5; calX.strokeStyle = SEMI.ink; calX.stroke();
@@ -856,7 +866,7 @@
   }
   const stage = $('#calStage');
   stage.addEventListener('pointerdown', e => {
-    if (!calUI.H || e.target.closest('button')) return;
+    if (!calUI.H || !calUI.edit || e.target.closest('button')) return;
     const r = calCv.getBoundingClientRect(), m = calV || calView(), px = e.clientX - r.left, py = e.clientY - r.top;
     const pts = V.refPts(calUI.H).map(([x, y]) => [x * m.k + m.ox, y * m.k + m.oy]);
     let bi = -1, bd = 44;

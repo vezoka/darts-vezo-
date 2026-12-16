@@ -264,6 +264,7 @@ label.item{cursor:pointer}
 .chk small{font-size:13px;font-weight:700;color:var(--ink2)}
 .chk b{font-size:17px;font-weight:800;color:var(--st)}
 .tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tool[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 .tool{height:64px;border-radius:16px;background:var(--card);box-shadow:var(--press);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px;font-weight:700;transition:transform 120ms var(--ease),box-shadow 120ms var(--ease)}
 .zoom{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:700}
 .zoom input{flex:1;accent-color:var(--orange)}

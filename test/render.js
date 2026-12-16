@@ -117,7 +117,8 @@ window.makeScene = function (opt) {
       for (const d of state.darts) drawDart(d, d.wob || 0, d.fly || 0);
       if (state.person != null) drawPerson(state.person);
       if (state.bright) { ctx.globalAlpha = state.bright; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, Hh); ctx.globalAlpha = 1; }
-      ctx.globalAlpha = 0.05; ctx.globalCompositeOperation = 'overlay'; ctx.drawImage(noise[state.i % noise.length], 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      ctx.globalAlpha = opt.noise || 0.05; ctx.globalCompositeOperation = 'overlay'; ctx.drawImage(noise[state.i % noise.length], 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      if (opt.flicker) { const f = (Math.sin(state.i * 0.7) + Math.sin(state.i * 2.3)) * opt.flicker; ctx.globalAlpha = Math.abs(f); ctx.fillStyle = f > 0 ? '#fff' : '#000'; ctx.fillRect(0, 0, W, Hh); ctx.globalAlpha = 1; }
       return cv.toDataURL('image/jpeg', opt.q || 0.8);
     },
     proj: P => proj(P),

@@ -111,7 +111,7 @@
       let h;
       if (mx === r) h = 60 * ((gg - b) / dl); else if (mx === gg) h = 60 * ((b - r) / dl + 2); else h = 60 * ((r - gg) / dl + 4);
       if (h < 0) h += 360;
-      if ((h <= 26 || h >= 328) && dl >= 0.38 * mx && mx >= 55) cls[i] = 1;
+      if (((h <= 26 || h >= 328) && dl >= 0.38 * mx && mx >= 60) || (h > 26 && h <= 34 && dl >= 0.5 * mx && mx >= 120)) cls[i] = 1;
       else if (h >= 72 && h <= 178) cls[i] = 2;
     }
     return { cls, lum: lum / (3 * n) };
@@ -121,6 +121,14 @@
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x; if (!m[i]) continue;
       for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < w) o[yy * w + xx] = 1; } }
+    }
+    return o;
+  }
+  function erode(m, w, h) {
+    const o = new Uint8Array(w * h);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      if (m[i] && m[i - 1] && m[i + 1] && m[i - w] && m[i + w] && m[i - w - 1] && m[i - w + 1] && m[i + w - 1] && m[i + w + 1]) o[i] = 1;
     }
     return o;
   }
@@ -245,8 +253,9 @@
     const { data, width: w, height: h } = img;
     const n = w * h, md = Math.min(w, h);
     const { cls, lum } = classify(data, n);
-    const mask = new Uint8Array(n); for (let i = 0; i < n; i++) mask[i] = cls[i] ? 1 : 0;
-    const { lab, comps } = labelCC(dilate(mask, w, h), w, h);
+    const raw = new Uint8Array(n); for (let i = 0; i < n; i++) raw[i] = cls[i] ? 1 : 0;
+    const mask = dilate(erode(raw, w, h), w, h); // opening: drops 1-2 px specks (sisal fibres, dark reddish surrounds)
+    const { lab, comps } = labelCC(dilate(dilate(mask, w, h), w, h), w, h);
     const ringC = comps.filter(c => {
       const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
       return bw > 0.07 * md && bh > 0.07 * md && c.n / (bw * bh) < 0.5 && bw / bh < 6 && bh / bw < 6 && c.n > 120;
@@ -288,7 +297,7 @@
       if (!cls[y * w + x]) continue;
       if (rho(x + 0.5, y + 0.5) < 0.16 * 0.16) { bxs += x + 0.5; bys += y + 0.5; bn++; }
     }
-    let bull = [E.x, E.y];
+    let bull = [E.x, E.y], blob = null;
     const expected = 0.0087 * Math.PI * E.major * E.minor;
     if (bn > 0.25 * expected) {
       bull = [bxs / bn, bys / bn];
@@ -300,6 +309,28 @@
         if (rho(px, py) < 0.125 * 0.125) { sx += x + 0.5; sy += y + 0.5; sn++; }
       }
       if (sn > 0.25 * expected) bull = [sx / sn, sy / sn];
+      blob = bull;
+    }
+    // second, independent centre: the treble ring. For concentric circles seen in perspective the
+    // ellipse centres and the true centre are collinear, offset in proportion to r^2.
+    {
+      const NB2 = 180, bestR = new Float64Array(NB2).fill(-1), px2 = new Float64Array(NB2), py2 = new Float64Array(NB2);
+      const r0 = Math.ceil(E.major * 0.8);
+      for (let y = Math.max(0, Math.floor(E.y - r0)); y < Math.min(h, E.y + r0); y++) for (let x = Math.max(0, Math.floor(E.x - r0)); x < Math.min(w, E.x + r0); x++) {
+        const i = y * w + x; if (!mask[i]) continue;
+        const r2 = rho(x + 0.5, y + 0.5); if (r2 < 0.48 * 0.48 || r2 > 0.74 * 0.74) continue;
+        const bb = Math.floor((Math.atan2(y + 0.5 - E.y, x + 0.5 - E.x) + Math.PI) / (2 * Math.PI) * NB2) % NB2;
+        if (r2 > bestR[bb]) { bestR[bb] = r2; px2[bb] = x + 0.5; py2[bb] = y + 0.5; }
+      }
+      const tp = [];
+      for (let bb = 0; bb < NB2; bb++) if (bestR[bb] > 0) { const dx = px2[bb] - E.x, dy = py2[bb] - E.y, dd = Math.hypot(dx, dy) || 1; tp.push([px2[bb] + 0.5 * dx / dd, py2[bb] + 0.5 * dy / dd]); }
+      const tf = tp.length > 50 ? robustEllipse(tp) : null;
+      const Ei = tf && ellipseOf(tf.C);
+      if (Ei && tf.rms < 2.5 && Ei.major / E.major > 0.55 && Ei.major / E.major < 0.72 && Math.abs(Ei.minor / Ei.major - E.minor / E.major) < 0.15) {
+        const k = (107 * 107) / (170 * 170 - 107 * 107);
+        const geo = [Ei.x - (E.x - Ei.x) * k, Ei.y - (E.y - Ei.y) * k];
+        if (!blob || Math.hypot(blob[0] - geo[0], blob[1] - geo[1]) > 0.04 * E.major) bull = geo;
+      }
     }
 
     // projective rectification using pole/polar: vanishing line = C * bull
@@ -358,20 +389,22 @@
   function assess(H, w, h, score, lum) {
     const P = pose(H, w, h);
     const ring = [];
-    for (let k = 0; k < 36; k++) { const a = k * 10 * RAD; ring.push(H3.apply(H, 226 * Math.sin(a), 226 * Math.cos(a))); }
-    const inFrame = ring.every(([x, y]) => x > 2 && y > 2 && x < w - 2 && y < h - 2);
-    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (const [x, y] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    const size = Math.max(x1 - x0, y1 - y0) / Math.min(w, h);
-    const side = Math.abs(P.az), view = P.tilt;
+    for (let k = 0; k < 72; k++) { const a = k * 5 * RAD; ring.push(H3.apply(H, 175 * Math.sin(a), 175 * Math.cos(a))); }
+    const inFrame = ring.every(([x, y]) => x > 1 && y > 1 && x < w - 1 && y < h - 1);
+    // axis ratio of the double ring as drawn = cos(viewing angle), whatever the lens
+    let mx = 0, my = 0; for (const [x, y] of ring) { mx += x; my += y; } mx /= ring.length; my /= ring.length;
+    let cxx = 0, cxy = 0, cyy = 0; for (const [x, y] of ring) { cxx += (x - mx) ** 2; cxy += (x - mx) * (y - my); cyy += (y - my) ** 2; }
+    cxx /= ring.length; cxy /= ring.length; cyy /= ring.length;
+    const tr = cxx + cyy, dt = Math.sqrt((cxx - cyy) ** 2 + 4 * cxy * cxy), l1 = (tr + dt) / 2, l2 = Math.max(0, (tr - dt) / 2);
+    const view = Math.acos(Math.min(1, Math.sqrt(l2 / l1))) / RAD;
+    const size = 2 * Math.sqrt(2 * l1) / Math.min(w, h); // double ring's long diameter vs the short side of the picture
     const checks = [
-      { id: 'board', ok: score > 0.5, warn: score > 0.35, label: 'Tábla', value: score > 0.5 ? 'Megvan' : 'Bizonytalan' },
-      { id: 'angle', ok: view >= 28 && view <= 62, warn: view >= 18 && view <= 70, label: 'Szög', value: Math.round(view) + '°', hint: view < 28 ? 'Fordítsd jobban oldalra, kb. 45°-ra' : view > 62 ? 'Túl oldalról nézi, fordítsd a tábla felé' : '' },
-      { id: 'height', ok: P.el <= 12 && P.el >= -35, warn: P.el <= 25 && P.el >= -50, label: 'Magasság', value: (P.el > 0 ? '+' : '') + Math.round(P.el) + '°', hint: P.el > 12 ? 'Engedd lejjebb, a tábla közepéig vagy kicsit alá' : P.el < -35 ? 'Emeld feljebb a telefont' : '' },
-      { id: 'size', ok: size > 0.42 && inFrame, warn: size > 0.3 && inFrame, label: 'Méret', value: !inFrame ? 'Kilóg' : Math.round(size * 100) + '%', hint: !inFrame ? 'A tábla kilóg, vidd hátrébb a telefont' : size <= 0.42 ? 'Vidd közelebb a telefont vagy nagyíts' : '' },
-      { id: 'light', ok: lum > 55 && lum < 225, warn: lum > 38, label: 'Fény', value: lum < 55 ? 'Kevés' : lum > 225 ? 'Túl erős' : 'Jó', hint: lum <= 55 ? 'Kapcsolj több fényt vagy a zseblámpát' : '' },
+      { id: 'board', ok: score > 0.42, warn: score > 0.3, label: 'Tábla', value: score > 0.42 ? 'Megvan' : 'Bizonytalan' },
+      { id: 'angle', ok: view >= 22 && view <= 66, warn: view >= 12 && view <= 74, label: 'Szög', value: Math.round(view) + '°', hint: view < 12 ? 'Szemből nézi, fordítsd kicsit oldalra' : view > 74 ? 'Túl oldalról nézi, fordítsd a tábla felé' : '' },
+      { id: 'size', ok: size > 0.3 && inFrame, warn: size > 0.18 && inFrame, label: 'Méret', value: !inFrame ? 'Kilóg' : Math.round(size * 100) + '%', hint: !inFrame ? 'A tábla széle kilóg, vidd hátrébb a telefont' : size <= 0.18 ? 'Túl messze van, vidd közelebb' : '' },
+      { id: 'light', ok: lum > 45 && lum < 230, warn: lum > 30, label: 'Fény', value: lum < 45 ? 'Kevés' : lum > 230 ? 'Túl erős' : 'Jó', hint: lum <= 30 ? 'Kapcsolj több fényt vagy a zseblámpát' : '' },
     ];
-    return { pose: P, checks, ok: checks.every(c => c.warn) && checks[0].ok };
+    return { pose: P, checks, view, ok: checks.every(c => c.warn) && checks[0].ok };
   }
 
   // ---------------- dart detector ----------------
@@ -414,7 +447,7 @@
       const d = this.grab(this.lo, this.loX), n = this.lo.width * this.lo.height;
       let frac = 0;
       if (this.prev) {
-        const thr = Math.max(42, this.noise * 4.5);
+        const thr = Math.max(30, this.noise * 4);
         let ch = 0; const hist = new Uint32Array(64);
         for (let j = 0; j < d.length; j += 4) {
           const v = Math.abs(d[j] - this.prev[j]) + Math.abs(d[j + 1] - this.prev[j + 1]) + Math.abs(d[j + 2] - this.prev[j + 2]);
@@ -423,15 +456,19 @@
         }
         let acc = 0, med = 0; for (; med < 64; med++) { acc += hist[med]; if (acc >= n / 2) break; }
         frac = ch / n;
-        if (frac < 0.01) this.noise = this.noise * 0.95 + Math.max(4, med * 1.5) * 0.05;
+        if (frac < 0.25) this.noise = this.noise * 0.9 + Math.max(3, med * 1.3) * 0.1;
       }
       this.prev = d; this.motion = frac;
-      if (frac > 0.0022) { this.quiet = 0; this.dirty = true; if (frac > 0.03) this.bigFrames++; }
+      const now = performance.now();
+      if (frac > 0.003) { if (!this.dirty) this.dirtySince = now; this.quiet = 0; this.dirty = true; if (frac > 0.04) this.bigFrames++; }
       else this.quiet++;
-      if (this.bigFrames >= 4) this.person = true;
-      if (this.quiet === 4) {
+      if (this.bigFrames >= 5) this.person = true;
+      if (this.quiet === 3) {
         if (this.needBase || !this.ref) { this.ref = this.grab(this.hi, this.hiX); this.needBase = false; this.dirty = false; this.bigFrames = 0; this.person = false; return; }
         if (this.dirty) { this.dirty = false; this.evaluate(); }
+      } else if (this.dirty && frac < 0.02 && now - this.dirtySince > 1500 && this.ref && !this.needBase) {
+        // the picture never settles completely (sensor noise, flicker): look anyway
+        this.dirty = false; this.evaluate();
       }
       if (this.quiet > 0 && this.quiet % 45 === 0 && this.ref) this.drift();
     }
@@ -459,6 +496,16 @@
         }
         D[i] = d;
       }
+      // sensor noise in dim rooms: judge change on a 3x3 average instead of single pixels
+      const w = this.hi.width, h = this.hi.height;
+      let noisy = 0; for (let i = 0; i < n; i += 97) if (D[i] > 30) noisy++;
+      if (noisy / (n / 97) > 0.04) {
+        const t = new Uint16Array(n), o = new Uint16Array(n);
+        for (let y = 0; y < h; y++) { const r = y * w; for (let x = 1; x < w - 1; x++) t[r + x] = D[r + x - 1] + D[r + x] + D[r + x + 1]; }
+        for (let y = 1; y < h - 1; y++) { const r = y * w; for (let x = 0; x < w; x++) o[r + x] = (t[r + x - w] + t[r + x] + t[r + x + w]) / 9; }
+        this.smoothed = true; return o;
+      }
+      this.smoothed = false;
       return D;
     }
     // hysteresis segmentation of the change map
@@ -470,7 +517,12 @@
       let acc = 0, med = 0; const half = Math.ceil(n / 3) / 2;
       for (; med < 255; med++) { acc += hist[med]; if (acc >= half) break; }
       this.dmed = Math.max(2, med);
-      const th = Math.max(62, this.dmed * 7), tl = Math.max(30, this.dmed * 3.5);
+      const dh = new Uint32Array(256);
+      for (let i = 0; i < n; i += 3) { const v = Math.abs((D[i] > 255 ? 255 : D[i]) - med); dh[v]++; }
+      let acc2 = 0, mad = 0; for (; mad < 255; mad++) { acc2 += dh[mad]; if (acc2 >= half) break; }
+      this.dmad = Math.max(1, mad);
+      const th = Math.max(55, med + 9 * this.dmad, this.dmed * 6), tl = Math.max(26, med + 4.5 * this.dmad, this.dmed * 3);
+      const minComp = Math.max(12, Math.round(0.2 * (this.minA || 60)));
       const lab = new Int32Array(n), stack = new Int32Array(n), pix = new Int32Array(n);
       const comps = []; let id = 0, pp = 0, area = 0;
       for (let s = 0; s < n; s++) {
@@ -484,7 +536,7 @@
           for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue;
             for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue; const k = yy * w + xx; if (!lab[k] && D[k] > tl) { lab[k] = id; stack[sp++] = k; } } }
         }
-        if (c.n >= 10) { comps.push(c); area += c.n; }
+        if (c.n >= minComp) { comps.push(c); area += c.n; }
       }
       comps.sort((a, b) => b.n - a.n);
       return { comps, pix, area, w, h };
@@ -618,7 +670,11 @@
         if (this.mode === 'takeout' || this.darts.length) {
           if (this.removed(cur)) { this.ref = cur; this.darts = []; this.person = false; this.bigFrames = 0; this.cb({ type: 'takeout' }); return; }
         }
-        const seg = this.segment(this.diffMap(cur, this.ref, g));
+        const D0 = this.diffMap(cur, this.ref, g), seg = this.segment(D0);
+        if (this.mode === 'throw' && this.darts.length < 3 && seg.comps.length && seg.comps[0].n >= 0.5 * this.minA && seg.area <= this.maxA * 0.6) {
+          const dt = this.locate(seg, D0);
+          if (dt && dt.elong > 2.4) { this.person = false; this.bigFrames = 0; this.commit(dt, cur); return; }
+        }
         if (seg.area < this.maxA) { this.ref = cur; this.person = false; this.bigFrames = 0; this.cb({ type: 'rebase' }); }
         return;
       }
@@ -629,8 +685,12 @@
       this.debug.lastArea = seg.area;
       if (seg.area < this.minA) return;
       if (seg.area > this.maxA) { this.ref = cur; this.cb({ type: 'rebase', reason: 'light' }); return; }
+      if (!seg.comps.length || seg.comps[0].n < 0.5 * this.minA) return;
       const dt = this.locate(seg, D);
-      if (!dt) return;
+      if (!dt || dt.elong < 1.8) return;
+      this.commit(dt, cur);
+    }
+    commit(dt, cur) {
       const before = new Uint8Array(dt.idx.length * 3), after = new Uint8Array(dt.idx.length * 3);
       dt.idx.forEach((i, k) => { for (let c = 0; c < 3; c++) { before[k * 3 + c] = this.ref[i * 4 + c]; after[k * 3 + c] = cur[i * 4 + c]; } });
       this.darts.push({ idx: dt.idx, before, after });
