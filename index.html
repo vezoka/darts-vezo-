@@ -1,0 +1,2302 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Darts Pro</title>
+<meta name="claude:search" content="A darts scoring app for phones: set up the players and an X01 game (301, 501, 701), then the rear camera watches the dartboard and scores each dart automatically, waiting until the darts are pulled out before moving to the next player. Calm graphite interface in a rounded typeface with a live camera strip on top, a large remaining-score number and a button keypad for corrections. Similar to an electronic darts scoreboard or auto-scoring dartboard camera system.">
+<meta name="description" content="Darts pontszámláló telefonra: a kamera figyeli a táblát, és nyilanként számolja a 301, 501 vagy 701 játékot 1–8 játékosnak.">
+<meta name="theme-color" content="#141415">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Darts Pro">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<style>/* Hallmark · shape: app screen · genre: playful · built: the project · redesign: full · posture: committed · type: PP Pangram Sans Rounded when installed, SF Pro Rounded on Apple, M PLUS Rounded 1c bundled */
+/* Hallmark · waive 28b · the video element is a hidden 2px camera source · the visible picture is drawn on a canvas, so a poster would never show */
+/* Direction: a pub-night scoreboard in three colours, board beige paper, ink and one bright orange. Motion is short and physical: tiles press, numbers count, sheets slide, a checkout takes the whole screen */
+@font-face{font-family:"PP Pangram Sans Rounded";font-style:normal;font-weight:800;font-display:swap;src:local("PP Pangram Sans Rounded")}
+@font-face{font-family:"PP Pangram Sans Rounded";font-style:normal;font-weight:700;font-display:swap;src:local("PP Pangram Sans Rounded")}
+@font-face{font-family:"PP Pangram Sans Rounded";font-style:normal;font-weight:500;font-display:swap;src:local("PP Pangram Sans Rounded")}
+@font-face{font-family:"M PLUS Rounded 1c";font-style:normal;font-weight:500;font-display:swap;src:url(fonts/mplus-500-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"M PLUS Rounded 1c";font-style:normal;font-weight:500;font-display:swap;src:url(fonts/mplus-500-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"M PLUS Rounded 1c";font-style:normal;font-weight:700;font-display:swap;src:url(fonts/mplus-700-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"M PLUS Rounded 1c";font-style:normal;font-weight:700;font-display:swap;src:url(fonts/mplus-700-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"M PLUS Rounded 1c";font-style:normal;font-weight:800;font-display:swap;src:url(fonts/mplus-800-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"M PLUS Rounded 1c";font-style:normal;font-weight:800;font-display:swap;src:url(fonts/mplus-800-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{
+  color-scheme:light;
+  --font:"PP Pangram Sans Rounded",ui-rounded,"SF Pro Rounded","M PLUS Rounded 1c",system-ui,sans-serif;
+  --paper:#fff1d6;--paper2:#f5e2bd;--card:#fff9ec;--key:#fffdf7;
+  --ink:#1d1a16;--ink2:rgba(29,26,22,.66);--ink3:rgba(29,26,22,.42);
+  --line:rgba(29,26,22,.1);--line2:rgba(29,26,22,.22);--tint:rgba(29,26,22,.08);--tint2:rgba(29,26,22,.14);
+  --orange:#ff6a45;--orange2:#f2552e;
+  --night:#1d1a16;--night2:#2a2621;--video:#0d0c0a;--on-night:#fff1d6;--on-night2:rgba(255,241,214,.62);--nt1:rgba(255,241,214,.1);--nt2:rgba(255,241,214,.2);
+  --press:0 3px 0 rgba(29,26,22,.26);--press-sm:0 1px 0 rgba(29,26,22,.26);--lift:0 -10px 30px rgba(29,26,22,.24);
+  --good:#0e8a5f;--warn:#b26b00;--bad:#d2361c;
+  --b-red:#e0453a;--b-green:#1f9d5c;--b-cream:#efe0bd;--b-dark:#3b3631;
+  --scrim:rgba(29,26,22,.5);
+  --ease:cubic-bezier(.22,1,.36,1);--spring:cubic-bezier(.34,1.56,.64,1);
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow-x:clip}
+body{margin:0;background:var(--paper);color:var(--ink);font:500 16px/1.4 var(--font);overflow:hidden;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,label:focus-within{outline:3px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{text-wrap:balance}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--paper)}
+svg.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* tactile buttons: they sit on a small ledge and press down */
+.btn{height:52px;padding:0 20px;border-radius:16px;background:var(--card);box-shadow:var(--press);display:flex;align-items:center;justify-content:center;gap:8px;font-size:17px;font-weight:700;transition:transform 120ms var(--ease),box-shadow 120ms var(--ease)}
+.btn:active,.tile:active,.key:active,.ib:active,.addp:active,.tool:active{transform:translateY(2px);box-shadow:var(--press-sm)}
+.btn.pri{background:var(--ink);color:var(--paper)}
+.btn.go{background:var(--orange);color:var(--ink)}
+.btn.soft{background:var(--tint);box-shadow:none}
+.btn.soft:active{box-shadow:none;background:var(--tint2)}
+.btn.ghost{background:transparent;box-shadow:inset 0 0 0 2px var(--ink)}
+.btn.sm{height:40px;padding:0 16px;font-size:15px;border-radius:12px}
+.ib{width:40px;height:40px;border-radius:12px;background:var(--tint);display:grid;place-items:center;flex:none;transition:transform 120ms var(--ease)}
+.ib[aria-pressed=true]{background:var(--orange);color:var(--ink)}
+
+/* ---------- menu ---------- */
+#setup{overflow-y:auto;-webkit-overflow-scrolling:touch}
+.wrap{max-width:560px;margin:0 auto;width:100%;padding:calc(var(--sat) + 16px) 16px 24px;display:grid;gap:32px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.wordmark{font-size:22px;font-weight:800;letter-spacing:-.01em}
+.preview{position:relative;overflow:hidden;border-radius:28px;background:var(--night);color:var(--on-night);padding:24px 24px 20px;display:grid;gap:16px;min-height:236px}
+.preview .pv-board{position:absolute;right:-64px;top:-56px;width:210px;aspect-ratio:1;transform:rotate(-12deg);pointer-events:none}
+.preview .pv-board svg{width:100%;height:100%;display:block}
+.pv-score{position:relative;font-size:92px;line-height:.86;font-weight:800;letter-spacing:-.04em;color:var(--orange)}
+.pv-lines{position:relative;display:grid;gap:4px;font-size:16px;font-weight:700}
+.pv-lines span+span{color:var(--on-night2)}
+.pv-players{position:relative;display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.pv-players span{height:36px;padding:0 16px;border-radius:12px;background:var(--nt1);display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:700}
+.pv-players span.first{background:var(--orange);color:var(--ink)}
+.pv-players small{font-size:12px;font-weight:700;opacity:.8}
+.pv-players .vs{background:none;padding:0 2px;color:var(--on-night2);font-weight:700}
+.group{display:grid;gap:12px}
+.ghead{display:grid;gap:4px}
+.group h2{font-size:22px;line-height:1.15;font-weight:800}
+.gnote{font-size:15px;font-weight:700;color:var(--ink2)}
+.list{background:var(--card);border-radius:22px;box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.item{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 12px 8px 16px;position:relative}
+.item+.item::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:1px solid var(--line)}
+.item.col{display:grid;gap:8px;padding:16px}
+label.item{cursor:pointer}
+.lbl{flex:1;font-size:17px;font-weight:700;display:grid;gap:2px}
+.lbl small{font-size:13px;line-height:1.35;font-weight:500;color:var(--ink2)}
+.prow input{flex:1;height:44px;font:inherit;font-size:18px;font-weight:700;color:var(--ink);background:none;border:0;outline:none;-webkit-user-select:text;user-select:text}
+.prow .ord{width:28px;font-size:15px;font-weight:800;color:var(--ink3);flex:none}
+.prow .ib{width:36px;height:36px;border-radius:10px;color:var(--ink2)}
+.addp{height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:700;color:var(--ink);background:var(--tint);transition:transform 120ms var(--ease)}
+.addp:disabled{display:none}
+.segc{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:14px;background:var(--paper2)}
+.segc button{height:44px;border-radius:10px;font-size:16px;font-weight:700;color:var(--ink2);transition:background-color 160ms var(--ease),color 160ms var(--ease)}
+.segc button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.segc.big button{height:56px;font-size:24px;font-weight:800}
+.stepper{display:inline-flex;align-items:center;gap:4px;flex:none;padding:4px;border-radius:14px;background:var(--paper2)}
+.stepper button{width:40px;height:40px;border-radius:10px;background:var(--key);box-shadow:var(--press-sm);display:grid;place-items:center}
+.stepper button:disabled{color:var(--ink3);background:transparent;box-shadow:none;cursor:not-allowed}
+.num{font-size:20px;font-weight:800;min-width:36px;text-align:center}
+.sw{appearance:none;-webkit-appearance:none;width:56px;height:34px;border-radius:17px;background:var(--paper2);position:relative;flex:none;cursor:pointer;margin:0;transition:background-color 160ms var(--ease)}
+.sw::after{content:"";position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:var(--key);box-shadow:var(--press-sm);transition:transform 200ms var(--spring)}
+.sw:checked{background:var(--orange)}
+.sw:checked::after{transform:translateX(22px)}
+.tip{align-items:flex-start;gap:16px;padding:16px}
+.tip svg{width:88px;height:66px;flex:none}
+.tip p{font-size:14px;line-height:1.5;color:var(--ink2)}
+.t-wall{fill:var(--paper2)}.t-red{fill:var(--b-red)}.t-dark{fill:var(--ink)}.t-green{fill:var(--b-green)}
+.t-axis{stroke:var(--ink3);stroke-width:1;stroke-dasharray:3 3;fill:none}.t-ray{stroke:var(--ink);stroke-width:1.5;fill:none}
+.t-arc{stroke:var(--orange);stroke-width:2;fill:none}.t-txt{fill:var(--ink);font:800 11px var(--font)}.t-phone{fill:var(--orange)}
+.note{font-size:14px;line-height:1.5;color:var(--ink2);text-align:center}
+.note:empty{display:none}
+.dock{position:sticky;bottom:0;display:flex;gap:12px;padding:12px 16px calc(var(--sab) + 12px);background:var(--paper);box-shadow:0 -1px 0 var(--line);max-width:600px;margin:0 auto;width:100%}
+.dock .btn{flex:1;height:60px;font-size:18px;border-radius:20px}
+.dock .ghost{flex:0 0 auto}
+
+/* ---------- game: camera strip ---------- */
+#game{background:var(--night)}
+#cam{height:33.333dvh;min-height:200px;flex:none;display:flex;flex-direction:column;background:var(--night);color:var(--on-night)}
+.tbar{display:flex;align-items:center;gap:8px;padding:calc(var(--sat) + 8px) 12px 8px;flex:none}
+#cam .ib{background:var(--night2);color:var(--on-night)}
+.stat{flex:1;display:flex;align-items:center;gap:8px;min-height:40px}
+.sdot{width:10px;height:10px;border-radius:50%;background:var(--st,var(--on-night2));flex:none}
+.stxt{display:grid;min-width:0}
+.stxt b{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stxt span{font-size:13px;color:var(--on-night2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stxt span:empty{display:none}
+.view{position:relative;flex:1;overflow:hidden;margin:0 8px 8px;border-radius:20px;background:var(--video)}
+.view canvas{position:absolute;inset:0;width:100%;height:100%}
+.board2d{position:absolute;inset:8px 0;display:grid;place-items:center}
+.board2d svg{height:100%;width:auto;max-width:100%}
+#game.nocam #cam{height:22dvh;min-height:140px}
+#game.nocam .view{background:transparent}
+
+/* ---------- game: score panel ---------- */
+#score{position:relative;flex:1;display:flex;flex-direction:column;gap:12px;padding:16px 16px calc(var(--sab) + 12px);overflow:hidden;background:var(--orange);border-radius:28px 28px 0 0;isolation:isolate}
+#score>*{position:relative;z-index:1}
+.players{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex:none}
+.players::-webkit-scrollbar{display:none}
+.pchip{flex:1 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:4px 16px;border-radius:16px;background:var(--tint);color:var(--ink2);transition:background-color 220ms var(--ease),color 220ms var(--ease)}
+.pchip .nm{display:grid;line-height:1.15}
+.pchip .nm span{font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pchip .nm small{font-size:12px;font-weight:700;opacity:.75}
+.pchip b{font-size:18px;font-weight:800}
+.pchip.on{background:var(--ink);color:var(--paper)}
+.main{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;container-type:size;min-height:120px}
+.avg{position:absolute;top:0;right:0;display:grid;justify-items:end;gap:0;padding:8px 16px;border-radius:16px;background:var(--ink);color:var(--paper);line-height:1.05}
+.avg small{font-size:12px;font-weight:700;color:var(--on-night2)}
+.avg b{font-size:24px;font-weight:800}
+.co{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;flex-wrap:nowrap}
+.co .cl{font-size:14px;font-weight:700;color:var(--ink2);margin-right:2px}
+.co .chip{height:40px;min-width:52px;padding:0 12px;border-radius:12px;background:var(--key);box-shadow:var(--press);display:inline-grid;place-items:center;font-size:19px;font-weight:800}
+.co .none{display:inline-block;font-size:15px;font-weight:700;color:var(--ink2)}
+.remain{font-size:min(56cqh,42cqw);line-height:.86;font-weight:800;letter-spacing:-.04em}
+.who{font-size:clamp(20px,8cqh,28px);font-weight:800}
+.main.swap .co,.main.swap .remain,.main.swap .who,.main.swap .avg{animation:swapIn 420ms var(--ease) both}
+.main.swap .remain{animation-delay:40ms}.main.swap .who{animation-delay:80ms}.main.swap .avg{animation-delay:120ms}
+@keyframes swapIn{from{transform:translateX(36px);opacity:0}}
+.darts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 76px;gap:8px;flex:none}
+.tile{position:relative;height:76px;border-radius:18px;background:var(--key);box-shadow:var(--press);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;overflow:hidden;transition:transform 120ms var(--ease),box-shadow 120ms var(--ease),background-color 160ms var(--ease)}
+.tile .v{font-size:28px;line-height:1;font-weight:800}
+.tile .p{font-size:13px;font-weight:700;color:var(--ink2)}
+.tile.empty{background:transparent;box-shadow:inset 0 0 0 2px var(--line2)}
+.tile.empty .v{font-size:16px;font-weight:700;color:var(--ink2)}
+.tile.next{box-shadow:inset 0 0 0 3px var(--ink)}
+.tile.next .v{color:var(--ink)}
+.tile.sel{background:var(--ink);color:var(--paper);box-shadow:var(--press-sm);transform:translateY(2px)}
+.tile.sel .p{color:var(--on-night2)}
+.tile .ring{position:absolute;left:14px;right:14px;bottom:7px;height:5px;border-radius:3px;background:var(--rc)}
+.tile.pop{animation:pop 380ms var(--spring)}
+@keyframes pop{0%{transform:scale(.7)}100%{transform:none}}
+.tot{border-radius:18px;background:var(--ink);color:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tot .p{font-size:13px;font-weight:700;color:var(--on-night2)}
+.tot .v{font-size:28px;line-height:1;font-weight:800}
+.actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px;flex:none}
+.toast{position:absolute!important;left:50%;top:38%;width:max-content;max-width:calc(100% - 32px);white-space:nowrap;z-index:6!important;transform:translate(-50%,-50%);padding:20px 32px;border-radius:24px;background:var(--ink);color:var(--paper);text-align:center;display:grid;gap:4px;pointer-events:none;animation:toast 1600ms var(--ease) both}
+.toast b{font-size:40px;line-height:1;font-weight:800}
+.toast span{font-size:16px;font-weight:700;color:var(--on-night2)}
+@keyframes toast{0%{transform:translate(-50%,-30%) scale(.8);opacity:0}18%{transform:translate(-50%,-50%) scale(1);opacity:1}80%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-60%) scale(.96);opacity:0}}
+
+/* bust: the panel goes dark and the number shakes once */
+#score.bust{background:var(--night);color:var(--paper)}
+#score.bust .co .none{color:var(--on-night2)}
+#score.bust .avg{background:var(--orange);color:var(--ink)}
+#score.bust .avg small{color:var(--ink2)}
+#score.bust .pchip{color:var(--on-night2);background:var(--nt1)}
+#score.bust .pchip.on{background:var(--paper);color:var(--ink)}
+#score.bust .tile{background:var(--night2);color:var(--paper);box-shadow:none}
+#score.bust .tile.empty{background:transparent;box-shadow:inset 0 0 0 2px var(--nt2)}
+#score.bust .tile .p{color:var(--on-night2)}
+#score.bust .tot{background:var(--bad)}
+#score.bust .btn.soft{background:var(--nt1);color:var(--paper)}
+#score.bust .btn.pri{background:var(--paper);color:var(--ink)}
+.remain.shake{animation:shake 420ms var(--ease)}
+@keyframes shake{20%{transform:translateX(-14px)}40%{transform:translateX(11px)}60%{transform:translateX(-7px)}80%{transform:translateX(4px)}}
+
+/* checkout chips */
+.co .chip.in,.co .none.in{animation:chipIn 320ms var(--spring) both}
+@keyframes chipIn{from{transform:translateY(10px) scale(.6);opacity:0}}
+.co .chip.hit{position:absolute;animation:chipHit 420ms var(--ease) forwards;background:var(--ink);color:var(--paper)}
+@keyframes chipHit{40%{transform:scale(1.25)}100%{transform:translateY(-24px) scale(.4);opacity:0}}
+.co .chip.out,.co .none.out{animation:chipOut 180ms var(--ease) forwards}
+@keyframes chipOut{to{transform:translateY(-8px) scale(.7);opacity:0}}
+
+/* keypad: a sheet that slides up over the panel with the camera on, docked without it */
+.pad{position:absolute!important;left:0;right:0;bottom:0;z-index:5!important;display:grid;gap:12px;padding:16px 16px calc(var(--sab) + 16px);background:var(--paper);border-radius:28px 28px 0 0;box-shadow:var(--lift);transition:transform 340ms var(--ease),visibility 0s linear 340ms}
+.js .pad{transform:translateY(105%);visibility:hidden}
+.js .pad.open{transform:none;visibility:visible;transition:transform 340ms var(--ease),visibility 0s}
+.padhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.padhead b{font-size:18px;font-weight:800}
+.keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.key{height:clamp(44px,6.4dvh,56px);border-radius:14px;background:var(--key);box-shadow:var(--press);font-size:21px;font-weight:800;display:grid;place-items:center;line-height:1;transition:transform 120ms var(--ease),box-shadow 120ms var(--ease)}
+.key small{display:block;font-size:11px;font-weight:700;color:var(--ink2);margin-top:2px}
+.key.wide{grid-column:span 2}
+.key.alt{background:var(--paper2);font-size:17px}
+.key.go{background:var(--ink);color:var(--paper)}
+.key:disabled{color:var(--ink3);background:var(--paper2);box-shadow:none;cursor:not-allowed}
+#score.docked{gap:8px}
+#score.docked .pad,.js #score.docked .pad{position:relative!important;transform:none;visibility:visible;padding:12px;border-radius:22px;box-shadow:none;margin-top:auto}
+#score.docked .padhead{display:none}
+#score.docked .actions{display:none}
+@media (max-height:760px){#score.docked .players{display:none}}
+#score.docked .main{flex:1;min-height:104px;gap:2px;align-items:flex-start;padding-right:96px}
+#score.docked .co{justify-content:flex-start;min-height:32px}
+#score.docked .remain{font-size:min(54cqh,40cqw)}
+#score.docked .co .chip{height:32px;font-size:16px;min-width:44px}
+#score.docked .who{font-size:18px}
+#score.docked .avg{top:4px}
+#score.docked .tile{height:64px}
+#score.docked .tile .v{font-size:22px}
+#score.docked .tile .p{font-size:12px}
+#score.docked .tile .ring{bottom:5px;height:4px}
+#score.docked .key{height:clamp(38px,5.6dvh,52px)}
+
+/* ---------- checkout: the whole screen celebrates, with a way back ---------- */
+.win{position:fixed;inset:0;z-index:25;background:var(--orange);color:var(--ink);display:grid;place-items:center;padding:calc(var(--sat) + 24px) 24px calc(var(--sab) + 24px);animation:winIn 560ms var(--ease) both}
+@keyframes winIn{from{clip-path:circle(0 at 50% 62%)}to{clip-path:circle(150% at 50% 62%)}}
+.win-in{width:100%;max-width:520px;display:grid;gap:8px;text-align:center}
+.w-call{font-size:clamp(52px,16vw,88px);line-height:.9;font-weight:800;letter-spacing:-.03em;animation:rise 520ms var(--spring) 160ms both}
+.w-call2{font-size:clamp(24px,7.5vw,36px);line-height:1.1;font-weight:800;animation:rise 520ms var(--spring) 240ms both}
+.w-name{justify-self:center;margin-top:16px;padding:8px 20px;border-radius:16px;background:var(--ink);color:var(--paper);font-size:26px;font-weight:800;animation:rise 520ms var(--spring) 320ms both}
+.w-sub{margin-top:8px;font-size:16px;font-weight:700;color:var(--ink2);animation:rise 520ms var(--spring) 380ms both}
+.w-btns{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:32px;animation:rise 520ms var(--spring) 460ms both}
+.w-btns .btn{height:56px}
+.w-btns .pri{order:-1}
+@media (min-width:520px){.w-btns{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}.w-btns .pri{order:0}}
+@keyframes rise{from{transform:translateY(24px);opacity:0}}
+.win.set,.win.match{background:var(--ink);color:var(--paper)}
+.win.set .w-name,.win.match .w-name{background:var(--orange);color:var(--ink)}
+.win.set .w-sub,.win.match .w-sub{color:var(--on-night2)}
+.win.set .btn.soft,.win.match .btn.soft{background:var(--nt1);color:var(--paper)}
+.win.set .btn.pri,.win.match .btn.pri{background:var(--orange);color:var(--ink)}
+
+/* ---------- calibration ---------- */
+#calib{background:var(--night)}
+.tbar.cal{justify-content:space-between;color:var(--on-night)}
+.tbar.cal h3{font-size:18px;font-weight:800}
+.tbar.cal .btn{box-shadow:none;background:var(--night2);color:var(--on-night)}
+.tbar.cal .btn.pri{background:var(--orange);color:var(--ink)}
+#calib .stage{position:relative;flex:1;overflow:hidden;touch-action:none;background:var(--video)}
+#calib canvas{position:absolute;inset:0;width:100%;height:100%}
+.sheet{flex:none;background:var(--paper);border-radius:28px 28px 0 0;margin-top:-20px;position:relative;padding:20px 16px calc(var(--sab) + 16px);display:grid;gap:12px;max-height:50dvh;overflow-y:auto}
+.msg{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:800}
+.msg .sdot{background:var(--st,var(--ink3))}
+.sub{font-size:15px;line-height:1.45;color:var(--ink2)}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+.checks:empty{display:none}
+.chk{background:var(--card);border-radius:14px;padding:8px 12px;display:grid;gap:2px}
+.chk small{font-size:13px;font-weight:700;color:var(--ink2)}
+.chk b{font-size:17px;font-weight:800;color:var(--st)}
+.tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tool{height:64px;border-radius:16px;background:var(--card);box-shadow:var(--press);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px;font-weight:700;transition:transform 120ms var(--ease),box-shadow 120ms var(--ease)}
+.zoom{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:700}
+.zoom input{flex:1;accent-color:var(--orange)}
+
+/* ---------- dialog ---------- */
+.modal{position:fixed;inset:0;background:var(--scrim);display:grid;align-items:end;z-index:30}
+.mcard{background:var(--paper);color:var(--ink);border-radius:28px 28px 0 0;padding:28px 20px calc(var(--sab) + 16px);max-height:88dvh;overflow-y:auto;display:grid;gap:16px;animation:sheetUp 340ms var(--ease)}
+@keyframes sheetUp{from{transform:translateY(40%)}}
+.mcard h2{font-size:28px;line-height:1.1;font-weight:800}
+.mcard .lead{font-size:16px;font-weight:500;color:var(--ink2);line-height:1.5}
+.mcard .hl{background:var(--orange);padding:0 8px;border-radius:12px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.mcard ol{margin:0;padding-left:24px;display:grid;gap:8px;font-size:16px;line-height:1.45}
+table.st{width:100%;border-collapse:collapse;font-size:15px}
+table.st th{font-size:13px;color:var(--ink2);font-weight:700;text-align:right;padding:8px 4px}
+table.st th:first-child,table.st td:first-child{text-align:left}
+table.st td{padding:12px 4px;text-align:right;border-top:1px solid var(--line);font-weight:700}
+.mbtns{display:grid;gap:8px}
+.confetti{position:fixed;left:0;top:0;width:10px;height:14px;border-radius:3px;z-index:40;pointer-events:none}
+
+@media (min-width:700px){#score>*:not(.pad):not(.toast){width:100%;max-width:760px;margin-inline:auto}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h2l1.6-2h5.8l1.6 2h2A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/></symbol>
+  <symbol id="i-scope" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-torch" viewBox="0 0 24 24"><path d="M8 3h8v4l-2 3v10a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L8 7z"/><path d="M12 13v2"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-kbd" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-rotl" viewBox="0 0 24 24"><path d="M4 4v5h5"/><path d="M5.3 14.5A7.5 7.5 0 1 0 6 8.2L4 9"/></symbol>
+  <symbol id="i-rotr" viewBox="0 0 24 24"><path d="M20 4v5h-5"/><path d="M18.7 14.5A7.5 7.5 0 1 1 18 8.2L20 9"/></symbol>
+  <symbol id="i-switch" viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h2l1.6-2h5.8l1.6 2h2A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M9 12.5a3 3 0 0 1 5.2-2M15 13.5a3 3 0 0 1-5.2 2M14.5 8.5v2h-2M9.5 17.5v-2h2"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+</svg>
+
+<!-- ================= SETUP ================= -->
+<section id="setup" class="screen">
+  <div class="wrap">
+    <header class="topbar">
+      <span class="wordmark">Darts Pro</span>
+      <button class="btn sm soft" id="installBtn" hidden><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Telepítés</button>
+    </header>
+
+    <div class="preview" id="preview" aria-live="polite"></div>
+
+    <section class="group" aria-labelledby="hPlayers">
+      <div class="ghead"><h2 id="hPlayers">Játékosok</h2><span class="gnote" id="pNote"></span></div>
+      <div class="list" id="pList"></div>
+      <button class="addp" id="pAdd"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Játékos hozzáadása</button>
+    </section>
+
+    <section class="group" aria-labelledby="hGame">
+      <h2 id="hGame">Játékmód</h2>
+      <div class="list">
+        <div class="item col"><span class="lbl">Kezdő pontszám</span>
+          <div class="segc big" data-k="start"><button data-v="301">301</button><button data-v="501">501</button><button data-v="701">701</button></div></div>
+        <div class="item col"><span class="lbl">Kiszálló</span>
+          <div class="segc" data-k="out"><button data-v="single">Szimpla</button><button data-v="double">Dupla</button><button data-v="master">Mester</button></div></div>
+        <div class="item col"><span class="lbl">Beszálló</span>
+          <div class="segc" data-k="in"><button data-v="straight">Szabad</button><button data-v="double">Dupla</button></div></div>
+        <div class="item col"><span class="lbl">Formátum</span>
+          <div class="segc" data-k="format"><button data-v="legs">Legek</button><button data-v="sets">Szettek</button></div></div>
+        <div class="item" id="setsRow"><span class="lbl">Nyert szett a győzelemhez</span>
+          <span class="stepper"><button id="sMinus" aria-label="Kevesebb szett"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><span class="num" id="sCount">2</span><button id="sPlus" aria-label="Több szett"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button></span></div>
+        <div class="item"><span class="lbl" id="legsLbl">Nyert leg a győzelemhez</span>
+          <span class="stepper"><button id="lMinus" aria-label="Kevesebb leg"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button><span class="num" id="lCount">1</span><button id="lPlus" aria-label="Több leg"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button></span></div>
+      </div>
+    </section>
+
+    <section class="group" aria-labelledby="hCam">
+      <h2 id="hCam">Kamera és hang</h2>
+      <div class="list">
+        <label class="item"><span class="lbl">Automatikus pontozás<small>A kamera nyilanként számol, és megvárja, amíg kiveszed a nyilakat</small></span><input type="checkbox" class="sw" id="optCam"></label>
+        <label class="item"><span class="lbl">Bemondó<small>PDC-stílusú angol bemondás, mint a tévében</small></span><input type="checkbox" class="sw" id="optVoice"></label>
+        <div class="item tip">
+          <svg viewBox="0 0 96 72" aria-hidden="true"><rect x="10" y="8" width="4" height="56" rx="2" class="t-wall"/><ellipse cx="18" cy="36" rx="5" ry="18" class="t-red"/><ellipse cx="18" cy="36" rx="3.4" ry="12" class="t-dark"/><ellipse cx="18" cy="36" rx="1.6" ry="5" class="t-green"/><path d="M18 36H88" class="t-axis"/><path d="M18 36 76 58" class="t-ray"/><path d="M58 36a40 40 0 0 1-2.8 14.6" class="t-arc"/><text x="62" y="49" class="t-txt">45°</text><rect x="74" y="52" width="12" height="18" rx="3" class="t-phone"/></svg>
+          <p>A telefon kb. 45°-ban oldalt álljon, a tábla közepének magasságában vagy kicsit alatta, 1 és 1,3 méter között</p>
+        </div>
+      </div>
+    </section>
+    <p class="note" id="envNote"></p>
+  </div>
+  <div class="dock">
+    <button class="btn ghost" id="resumeBtn" hidden>Folytatás</button>
+    <button class="btn go" id="startBtn">Meccs indítása<svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button>
+  </div>
+</section>
+
+<!-- ================= GAME ================= -->
+<section id="game" class="screen" hidden>
+  <div id="cam">
+    <div class="tbar">
+      <button class="ib" id="quitBtn" aria-label="Kilépés"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <div class="stat" id="statusPill"><span class="sdot"></span><div class="stxt"><b id="statusTxt">Kamera indítása</b><span id="camHint"></span></div></div>
+      <button class="ib" id="pauseBtn" aria-label="Kamera szünet" hidden><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg></button>
+      <button class="ib" id="torchBtn" aria-label="Zseblámpa" hidden><svg class="ic" aria-hidden="true"><use href="#i-torch"/></svg></button>
+      <button class="ib" id="calBtn" aria-label="Kalibrálás"><svg class="ic" aria-hidden="true"><use href="#i-scope"/></svg></button>
+    </div>
+    <div class="view"><canvas id="camCv" aria-label="Élő kamerakép a tábláról a találatokkal"></canvas><div class="board2d" id="board2d" hidden></div></div>
+  </div>
+
+  <div id="score">
+    <div class="toast" id="toast" hidden></div>
+    <div class="players" id="players"></div>
+    <div class="main" id="main">
+      <div class="avg" id="avg"><small>Átlag</small><b>0,0</b></div>
+      <div class="co" id="co" aria-live="polite"></div>
+      <div class="remain" id="remain">501</div>
+      <div class="who" id="who"></div>
+    </div>
+    <div class="darts" id="darts"></div>
+    <div class="actions">
+      <button class="btn soft" id="undoBtn"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg>Vissza</button>
+      <button class="btn pri" id="nextBtn">Következő<svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button>
+    </div>
+    <div class="pad" id="pad" aria-label="Pontbevitel">
+      <div class="padhead"><b id="padTitle">Pont beírása</b><button class="ib" id="padClose" aria-label="Bezárás"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="segc" id="mult"><button data-m="1" aria-pressed="true">Szimpla</button><button data-m="2">Dupla</button><button data-m="3">Tripla</button></div>
+      <div class="keys" id="keys"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CALIBRATION ================= -->
+<section id="calib" class="screen" hidden>
+  <div class="tbar cal">
+    <button class="btn sm" id="calCancel">Mégse</button><h3>Kalibrálás</h3><button class="btn sm pri" id="calDone">Kész</button>
+  </div>
+  <div class="stage" id="calStage"><canvas id="calCv" aria-label="Kamerakép a kalibráló hálóval"></canvas></div>
+  <div class="sheet">
+    <div class="msg" id="calMsg"><span class="sdot"></span><span class="mt">Tábla keresése</span></div>
+    <p class="sub" id="calSub">Tartsd stabilan a telefont</p>
+    <div class="checks" id="calChecks"></div>
+    <div class="zoom" id="zoomRow" hidden><span>Zoom</span><input type="range" id="zoom" min="1" max="3" step="0.1" value="1"><span id="zoomVal">1×</span></div>
+    <div class="tools">
+      <button class="tool" id="calAuto"><svg class="ic" aria-hidden="true"><use href="#i-scope"/></svg>Újrakeresés</button>
+      <button class="tool" id="rotL"><svg class="ic" aria-hidden="true"><use href="#i-rotl"/></svg>Balra</button>
+      <button class="tool" id="rotR"><svg class="ic" aria-hidden="true"><use href="#i-rotr"/></svg>Jobbra</button>
+      <button class="tool" id="camSwitch"><svg class="ic" aria-hidden="true"><use href="#i-switch"/></svg>Kamera</button>
+    </div>
+  </div>
+</section>
+
+<div id="win" class="win" hidden role="dialog" aria-modal="true" aria-labelledby="winCall">
+  <div class="win-in">
+    <p class="w-call" id="winCall">Game shot</p>
+    <p class="w-call2" id="winCall2">and the first leg</p>
+    <p class="w-name" id="winName">Anna</p>
+    <p class="w-sub" id="winSub"></p>
+    <div class="w-btns"><button class="btn soft" id="winUndo"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg>Téves volt, vissza</button><button class="btn pri" id="winGo">Tovább<svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button></div>
+  </div>
+</div>
+<div id="modal" class="modal" hidden></div>
+<video id="video" playsinline muted autoplay style="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0"></video>
+
+<script>
+/* Board geometry, scoring, checkout suggestions, vector board drawing */
+(function (g) {
+  'use strict';
+  const SEG = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+  // Standard steel-tip board radii in mm
+  const R = { bull: 6.35, obull: 15.9, tIn: 99, tOut: 107, dIn: 162, dOut: 170, edge: 226 };
+  const RAD = Math.PI / 180;
+
+  // board coords: mm, origin = bull, x right, y up
+  function angleOf(x, y) { return ((Math.atan2(x, y) / RAD) + 369) % 360; } // 0 = boundary 5|20
+  function hit(x, y) {
+    const r = Math.hypot(x, y);
+    if (r <= R.bull) return { seg: 25, mult: 2 };
+    if (r <= R.obull) return { seg: 25, mult: 1 };
+    if (r > R.dOut) return { seg: 0, mult: 0 };
+    const seg = SEG[Math.floor(angleOf(x, y) / 18) % 20];
+    const mult = r >= R.tIn && r <= R.tOut ? 3 : r >= R.dIn ? 2 : 1;
+    return { seg, mult };
+  }
+  // distance in mm to the closest scoring boundary (for confidence)
+  function margin(x, y) {
+    const r = Math.hypot(x, y);
+    let m = Infinity;
+    for (const b of [R.bull, R.obull, R.tIn, R.tOut, R.dIn, R.dOut]) m = Math.min(m, Math.abs(r - b));
+    if (r > R.obull && r < R.dOut + 2) {
+      const a = angleOf(x, y) % 18;
+      m = Math.min(m, r * Math.sin(Math.min(a, 18 - a) * RAD));
+    }
+    return m;
+  }
+  const val = d => (d ? d.seg * d.mult : 0);
+  function label(d) {
+    if (!d) return '';
+    if (d.seg === 0) return '0';
+    if (d.seg === 25) return d.mult === 2 ? 'Bull' : '25';
+    return (d.mult === 3 ? 'T' : d.mult === 2 ? 'D' : '') + d.seg;
+  }
+  // centre of a segment area in board coords (to draw manual darts on the board)
+  function centerOf(d) {
+    if (!d || d.seg === 0) return null;
+    if (d.seg === 25) return d.mult === 2 ? [0, 0] : [0, 11];
+    const i = SEG.indexOf(d.seg);
+    const r = d.mult === 3 ? 103 : d.mult === 2 ? 166 : (i % 2 ? 135 : 60);
+    const a = i * 18 * RAD;
+    return [r * Math.sin(a), r * Math.cos(a)];
+  }
+
+  // ---------- checkout suggestions ----------
+  const ALL = [];
+  for (let s = 1; s <= 20; s++) for (let m = 1; m <= 3; m++) ALL.push({ seg: s, mult: m });
+  ALL.push({ seg: 25, mult: 1 }, { seg: 25, mult: 2 });
+  const DPREF = [20, 16, 8, 18, 12, 10, 4, 25, 6, 14, 2, 9, 19, 17, 15, 13, 11, 7, 5, 3, 1];
+  function finishOK(d, out) { return out === 'single' ? d.seg > 0 : out === 'master' ? d.mult >= 2 : d.mult === 2; }
+  function setupCost(d) {
+    if (d.mult === 3) return d.seg === 20 ? 0 : d.seg === 19 ? 0.6 : d.seg === 18 ? 1.6 : d.seg === 17 ? 2 : 2.5 + (20 - d.seg) * 0.15;
+    if (d.mult === 1) return d.seg === 25 ? 3.5 : 1.2 + (20 - d.seg) * 0.02;
+    return d.seg === 25 ? 4.5 : 5.5;
+  }
+  function finishCost(d) {
+    const i = DPREF.indexOf(d.seg);
+    return (d.mult === 2 ? 0 : d.mult === 3 ? 3 : 1.5) + i * 0.35;
+  }
+  const memo = new Map();
+  function checkout(rem, darts, out) {
+    if (rem < 1 || rem > 180 || darts < 1) return null;
+    const key = rem + '|' + darts + '|' + out;
+    if (memo.has(key)) return memo.get(key);
+    const fin = ALL.filter(d => finishOK(d, out));
+    let best = null, bc = Infinity;
+    for (const f of fin) if (val(f) === rem) { const c = finishCost(f); if (c < bc) { bc = c; best = [f]; } }
+    if (!best && darts >= 2) {
+      for (const a of ALL) { const r1 = rem - val(a); if (r1 < 1) continue;
+        for (const f of fin) if (val(f) === r1) { const c = setupCost(a) + finishCost(f); if (c < bc) { bc = c; best = [a, f]; } } }
+    }
+    if (!best && darts >= 3) {
+      for (const a of ALL) { const r1 = rem - val(a); if (r1 < 2) continue;
+        for (const b of ALL) { const r2 = r1 - val(b); if (r2 < 1) continue;
+          for (const f of fin) if (val(f) === r2) { const c = setupCost(a) + setupCost(b) * 1.1 + finishCost(f); if (c < bc) { bc = c; best = [a, b, f]; } } } }
+    }
+    memo.set(key, best);
+    return best;
+  }
+
+  // ---------- vector board (SVG) ----------
+  const COL = { black: '#1d1d1f', cream: '#e6dcc0', red: '#d9443f', green: '#2f9e63', wire: 'rgba(210,210,215,.45)' };
+  function arc(r1, r2, a1, a2) {
+    const p = (r, a) => [(r * Math.sin(a * RAD)).toFixed(2), (-r * Math.cos(a * RAD)).toFixed(2)];
+    const [x1, y1] = p(r2, a1), [x2, y2] = p(r2, a2), [x3, y3] = p(r1, a2), [x4, y4] = p(r1, a1);
+    return `M${x1} ${y1}A${r2} ${r2} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${r1} ${r1} 0 0 0 ${x4} ${y4}Z`;
+  }
+  function svg(opts = {}) {
+    const numbers = opts.numbers !== false;
+    let s = `<svg viewBox="-240 -240 480 480" xmlns="http://www.w3.org/2000/svg" class="${opts.cls || ''}" aria-hidden="true">`;
+    s += `<circle r="236" fill="#111"/><circle r="${R.dOut}" fill="${COL.black}"/>`;
+    SEG.forEach((n, i) => {
+      const a1 = i * 18 - 9, a2 = i * 18 + 9, dark = i % 2 === 0;
+      const ring = dark ? COL.red : COL.green, single = dark ? COL.black : COL.cream;
+      s += `<path d="${arc(R.obull, R.tIn, a1, a2)}" fill="${single}"/>`;
+      s += `<path d="${arc(R.tIn, R.tOut, a1, a2)}" fill="${ring}"/>`;
+      s += `<path d="${arc(R.tOut, R.dIn, a1, a2)}" fill="${single}"/>`;
+      s += `<path d="${arc(R.dIn, R.dOut, a1, a2)}" fill="${ring}"/>`;
+      if (numbers) {
+        const a = i * 18 * RAD, r = 200;
+        s += `<text x="${(r * Math.sin(a)).toFixed(1)}" y="${(-r * Math.cos(a)).toFixed(1)}" fill="#ededed" font-size="30" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Nunito,ui-rounded,system-ui,sans-serif">${n}</text>`;
+      }
+    });
+    s += `<circle r="${R.obull}" fill="${COL.green}"/><circle r="${R.bull}" fill="${COL.red}"/>`;
+    s += `<g stroke="${COL.wire}" stroke-width="1.2" fill="none">`;
+    for (const r of [R.obull, R.tIn, R.tOut, R.dIn, R.dOut]) s += `<circle r="${r}"/>`;
+    s += `</g><g class="marks"></g></svg>`;
+    return s;
+  }
+
+  g.Board = { SEG, R, RAD, hit, margin, val, label, centerOf, checkout, finishOK, svg, angleOf };
+})(window);
+
+</script>
+<script>
+/* X01 match logic. The match is an event log; everything else is derived. */
+(function (g) {
+  'use strict';
+  const B = g.Board;
+
+  function newMatch(cfg) {
+    return { v: 1, cfg: JSON.parse(JSON.stringify(cfg)), legs: [{ starter: 0, turns: [] }], over: false, created: Date.now() };
+  }
+  function isDouble(d) { return d.mult === 2; }
+
+  // Evaluate one turn from a starting remaining score.
+  function evalTurn(t, rem, opened, cfg) {
+    let pts = 0, bust = false, out = false, used = 0, op = opened;
+    for (const d of t.darts) {
+      if (bust || out) break;
+      used++;
+      let v = B.val(d);
+      if (!op) { if (cfg.in === 'double' && isDouble(d)) op = true; else if (cfg.in === 'double') v = 0; else op = true; }
+      const nr = rem - pts - v;
+      const needSpecial = cfg.out !== 'single';
+      if (nr < 0 || (needSpecial && nr === 1) || (nr === 0 && !B.finishOK(d, cfg.out))) { bust = true; break; }
+      pts += v;
+      if (nr === 0) out = true;
+    }
+    if (bust) { pts = 0; op = opened; }
+    const complete = bust || out || t.darts.length >= 3;
+    return { pts, bust, out, used, complete, opened: op };
+  }
+
+  // Full derived state
+  function state(m) {
+    const cfg = m.cfg, n = cfg.players.length;
+    const stats = cfg.players.map(() => ({ pts: 0, darts: 0, legs: 0, setLegs: 0, sets: 0, hi: 0, c180: 0, c140: 0, c100: 0, bestOut: 0 }));
+    const setMode = cfg.sets > 0;
+    let leg = null, rem = null, opened = null, last = null, setNo = 1, legInSet = 0, lastWin = null;
+    m.legs.forEach((L, li) => {
+      rem = cfg.players.map(() => cfg.start);
+      opened = cfg.players.map(() => cfg.in !== 'double');
+      L.winner = null;
+      legInSet++;
+      L.setNo = setNo; L.legInSet = legInSet; L.legNo = li + 1;
+      L.turns.forEach(t => {
+        const e = evalTurn(t, rem[t.p], opened[t.p], cfg);
+        t._e = e; t._before = rem[t.p];
+        rem[t.p] -= e.pts; opened[t.p] = e.opened;
+        const st = stats[t.p];
+        st.pts += e.pts; st.darts += e.out ? e.used : e.complete ? 3 : t.darts.length;
+        if (e.complete) {
+          st.hi = Math.max(st.hi, e.pts);
+          if (e.pts === 180) st.c180++; else if (e.pts >= 140) st.c140++; else if (e.pts >= 100) st.c100++;
+        }
+        if (e.out) { L.winner = t.p; st.legs++; st.setLegs++; st.bestOut = Math.max(st.bestOut, e.pts); }
+      });
+      if (L.winner != null) {
+        // what this leg decided, for the caller: leg, set or match
+        const w = L.winner, ws = stats[w];
+        let kind = 'leg';
+        if (setMode && ws.setLegs >= cfg.legs) {
+          ws.sets++; kind = 'set';
+          if (ws.sets >= cfg.sets) kind = 'match';
+        } else if (!setMode && ws.legs >= cfg.legs) kind = 'match';
+        L.result = { kind, winner: w, setNo, legInSet, legNo: li + 1 };
+        lastWin = L.result;
+        if (kind === 'set' || kind === 'match') { if (li < m.legs.length - 1) { stats.forEach(x => { x.setLegs = 0; }); setNo++; legInSet = 0; } }
+      }
+      leg = L; last = li;
+    });
+    const L = leg;
+    const lastTurn = L.turns[L.turns.length - 1] || null;
+    let cur, player;
+    if (lastTurn && !lastTurn.done) { cur = lastTurn; player = lastTurn.p; }
+    else {
+      cur = null;
+      player = lastTurn ? (lastTurn.p + 1) % n : L.starter;
+    }
+    const e = cur ? cur._e : { pts: 0, bust: false, out: false, used: 0, complete: false };
+    const matchWinner = L.result && L.result.kind === 'match' ? L.result.winner : -1;
+    return {
+      cfg, n, legIndex: last, leg: L, player, turn: cur,
+      darts: cur ? cur.darts : [], turnPts: e.pts, bust: e.bust, out: e.out, complete: e.complete,
+      remaining: rem, // already includes current turn points (not bust)
+      before: cur ? cur._before : rem[player],
+      opened,
+      stats: stats.map(s => ({ ...s, avg: s.darts ? (s.pts / s.darts) * 3 : 0 })),
+      legWinner: L.winner, matchWinner: matchWinner >= 0 ? matchWinner : null, result: L.result || null,
+      setNo: L.setNo, legInSet: L.legInSet, setMode,
+    };
+  }
+
+  function curTurn(m, create) {
+    const s = state(m);
+    if (s.turn) return s.turn;
+    if (!create) return null;
+    const t = { p: s.player, darts: [], done: false };
+    s.leg.turns.push(t);
+    return t;
+  }
+
+  function addDart(m, d) {
+    const s = state(m);
+    if (s.legWinner != null) return false;
+    if (s.turn && s.complete) return false;
+    const t = curTurn(m, true);
+    t.darts.push(clean(d));
+    return true;
+  }
+  function clean(d) { const o = { seg: d.seg, mult: d.mult, src: d.src || 'manual' }; if (d.pos) o.pos = d.pos; if (d.conf != null) o.conf = d.conf; return o; }
+
+  function setDart(m, i, d) {
+    const t = curTurn(m, false);
+    if (!t || i >= t.darts.length) return addDart(m, d);
+    t.darts[i] = clean({ ...d, pos: d.pos || t.darts[i].pos, src: 'manual' });
+    // truncate darts that can no longer count
+    const s = state(m);
+    const e = s.turn._e;
+    if ((e.bust || e.out) && t.darts.length > e.used) t.darts.length = e.used;
+    return true;
+  }
+
+  // close the current turn (takeout / next button). Pads with misses.
+  function confirm(m) {
+    const s = state(m);
+    let t = s.turn;
+    if (!t) { t = curTurn(m, true); }
+    const e = state(m).turn._e;
+    if (!e.complete) while (t.darts.length < 3) t.darts.push({ seg: 0, mult: 0, src: 'auto' });
+    t.done = true;
+    return state(m);
+  }
+
+  function nextLeg(m) {
+    const s = state(m);
+    const t = s.turn; if (t) t.done = true;
+    if (s.matchWinner != null) { m.over = true; return; }
+    const prev = m.legs[m.legs.length - 1];
+    m.legs.push({ starter: (prev.starter + 1) % s.n, turns: [] });
+  }
+
+  // remove the most recent dart; returns description of what was undone
+  function undo(m) {
+    let L = m.legs[m.legs.length - 1];
+    if (!L.turns.length && m.legs.length > 1) { m.legs.pop(); L = m.legs[m.legs.length - 1]; m.over = false; }
+    const t = L.turns[L.turns.length - 1];
+    if (!t) return null;
+    t.done = false;
+    // auto-padded misses: just reopen the turn
+    if (t.darts.length && t.darts[t.darts.length - 1].src === 'auto') {
+      while (t.darts.length && t.darts[t.darts.length - 1].src === 'auto') t.darts.pop();
+      return { reopened: true };
+    }
+    const d = t.darts.pop();
+    if (!t.darts.length) L.turns.pop();
+    return d || null;
+  }
+
+  g.Game = { newMatch, state, addDart, setDart, confirm, nextLeg, undo };
+})(window);
+
+</script>
+<script>
+/* Computer vision: board calibration (auto + manual), camera pose, dart detection. */
+(function (g) {
+  'use strict';
+  const B = g.Board, RAD = Math.PI / 180;
+
+  // ---------------- small linear algebra ----------------
+  function solve(A, b) {
+    const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+    for (let c = 0; c < n; c++) {
+      let p = c;
+      for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      if (Math.abs(M[p][c]) < 1e-12) return null;
+      [M[c], M[p]] = [M[p], M[c]];
+      for (let r = 0; r < n; r++) {
+        if (r === c) continue;
+        const f = M[r][c] / M[c][c];
+        if (f) for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+      }
+    }
+    return M.map((r, i) => r[n] / r[i]);
+  }
+  const H3 = {
+    mul(A, Bm) { const C = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i * 3 + j] = A[i * 3] * Bm[j] + A[i * 3 + 1] * Bm[3 + j] + A[i * 3 + 2] * Bm[6 + j]; return C; },
+    inv(A) {
+      const [a, b, c, d, e, f, gg, h, i] = A;
+      const co = [e * i - f * h, -(b * i - c * h), b * f - c * e, -(d * i - f * gg), a * i - c * gg, -(a * f - c * d), d * h - e * gg, -(a * h - b * gg), a * e - b * d];
+      const det = a * co[0] + b * co[3] + c * co[6];
+      return co.map(v => v / det);
+    },
+    apply(H, x, y) { const w = H[6] * x + H[7] * y + H[8]; return [(H[0] * x + H[1] * y + H[2]) / w, (H[3] * x + H[4] * y + H[5]) / w]; },
+    from4(src, dst) {
+      const A = [], b = [];
+      for (let k = 0; k < 4; k++) {
+        const [x, y] = src[k], [u, v] = dst[k];
+        A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+        A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+      }
+      const h = solve(A, b);
+      return h ? [...h, 1] : null;
+    },
+    S(s) { return [s, 0, 0, 0, s, 0, 0, 0, 1]; },
+    T(x, y) { return [1, 0, x, 0, 1, y, 0, 0, 1]; },
+    rot(deg) { const c = Math.cos(deg * RAD), s = Math.sin(deg * RAD); return [c, -s, 0, s, c, 0, 0, 0, 1]; },
+  };
+  // 4 reference points on the outer double wire: top(20), right(6), bottom(3), left(11)
+  const REF = [[0, 170], [170, 0], [0, -170], [-170, 0]];
+  const refPts = H => REF.map(p => H3.apply(H, p[0], p[1]));
+
+  // ---------------- conic / ellipse ----------------
+  function fitConic(pts) {
+    const n = pts.length; if (n < 6) return null;
+    let mx = 0, my = 0; for (const p of pts) { mx += p[0]; my += p[1]; } mx /= n; my /= n;
+    let s = 0; for (const p of pts) s += Math.hypot(p[0] - mx, p[1] - my); s = s / n || 1;
+    const N = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], r = [0, 0, 0, 0, 0];
+    for (const p of pts) {
+      const x = (p[0] - mx) / s, y = (p[1] - my) / s, row = [x * x - y * y, x * y, x, y, 1], t = -y * y;
+      for (let i = 0; i < 5; i++) { r[i] += row[i] * t; for (let j = 0; j < 5; j++) N[i][j] += row[i] * row[j]; }
+    }
+    const q = solve(N, r); if (!q) return null;
+    const a = q[0], b = q[1], c = 1 - a, d = q[2], e = q[3], f = q[4];
+    return [a, b, c, -2 * a * mx - b * my + d * s, -b * mx - 2 * c * my + e * s,
+      a * mx * mx + b * mx * my + c * my * my - d * s * mx - e * s * my + f * s * s];
+  }
+  function conicDist(C, x, y) {
+    const [a, b, c, d, e, f] = C;
+    const F = a * x * x + b * x * y + c * y * y + d * x + e * y + f;
+    const gx = 2 * a * x + b * y + d, gy = b * x + 2 * c * y + e;
+    return Math.abs(F) / (Math.hypot(gx, gy) || 1e-9);
+  }
+  function ellipseOf(C) {
+    const [a, b, c, d, e, f] = C;
+    if (b * b - 4 * a * c >= 0) return null;
+    const den = 4 * a * c - b * b;
+    const x0 = (b * e - 2 * c * d) / den, y0 = (b * d - 2 * a * e) / den;
+    const F0 = a * x0 * x0 + b * x0 * y0 + c * y0 * y0 + d * x0 + e * y0 + f;
+    const tr = a + c, dt = Math.sqrt((a - c) * (a - c) + b * b);
+    const l1 = (tr + dt) / 2, l2 = (tr - dt) / 2;
+    const A1 = -F0 / l1, A2 = -F0 / l2;
+    if (A1 <= 0 || A2 <= 0) return null;
+    const r1 = Math.sqrt(A1), r2 = Math.sqrt(A2);
+    return { x: x0, y: y0, major: Math.max(r1, r2), minor: Math.min(r1, r2), F0 };
+  }
+  function robustEllipse(pts) {
+    let cur = pts, C = null;
+    for (let it = 0; it < 5; it++) {
+      C = fitConic(cur); if (!C) return null;
+      const res = pts.map(p => conicDist(C, p[0], p[1]));
+      const srt = [...res].sort((a, b) => a - b), med = srt[srt.length >> 1];
+      const thr = Math.max(1.0, med * 3);
+      const nxt = pts.filter((p, i) => res[i] < thr);
+      if (nxt.length === cur.length) break;
+      cur = nxt;
+      if (cur.length < 20) return null;
+    }
+    C = fitConic(cur); if (!C) return null;
+    let ss = 0; for (const p of cur) ss += conicDist(C, p[0], p[1]) ** 2;
+    return { C, rms: Math.sqrt(ss / cur.length), inliers: cur.length / pts.length };
+  }
+
+  // ---------------- pixel classification ----------------
+  // 1 = red, 2 = green
+  function classify(data, n) {
+    const cls = new Uint8Array(n);
+    let lum = 0;
+    for (let i = 0, j = 0; i < n; i++, j += 4) {
+      const r = data[j], gg = data[j + 1], b = data[j + 2];
+      lum += r + gg + b;
+      const mx = r > gg ? (r > b ? r : b) : (gg > b ? gg : b), mn = r < gg ? (r < b ? r : b) : (gg < b ? gg : b);
+      const dl = mx - mn;
+      if (mx < 34 || dl < 20 || dl < 0.27 * mx) continue;
+      let h;
+      if (mx === r) h = 60 * ((gg - b) / dl); else if (mx === gg) h = 60 * ((b - r) / dl + 2); else h = 60 * ((r - gg) / dl + 4);
+      if (h < 0) h += 360;
+      if ((h <= 26 || h >= 328) && dl >= 0.38 * mx && mx >= 55) cls[i] = 1;
+      else if (h >= 72 && h <= 178) cls[i] = 2;
+    }
+    return { cls, lum: lum / (3 * n) };
+  }
+  function dilate(m, w, h) {
+    const o = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x; if (!m[i]) continue;
+      for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < w) o[yy * w + xx] = 1; } }
+    }
+    return o;
+  }
+  // 8-connected labelling of a binary mask
+  function labelCC(m, w, h) {
+    const lab = new Int32Array(w * h), comps = [], stack = new Int32Array(w * h);
+    let id = 0;
+    for (let s = 0; s < w * h; s++) {
+      if (!m[s] || lab[s]) continue;
+      id++;
+      const c = { id, n: 0, x0: w, y0: h, x1: 0, y1: 0, sx: 0, sy: 0 };
+      let sp = 0; stack[sp++] = s; lab[s] = id;
+      while (sp) {
+        const i = stack[--sp], x = i % w, y = (i - x) / w;
+        c.n++; c.sx += x; c.sy += y;
+        if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+        for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue; const k = yy * w + xx; if (m[k] && !lab[k]) { lab[k] = id; stack[sp++] = k; } } }
+      }
+      comps.push(c);
+    }
+    return { lab, comps };
+  }
+  function boxBlur(src, w, h, r) {
+    const tmp = new Float32Array(w * h), out = new Float32Array(w * h), k = 2 * r + 1;
+    for (let y = 0; y < h; y++) { let acc = 0; const o = y * w;
+      for (let x = -r; x <= r; x++) acc += src[o + Math.min(w - 1, Math.max(0, x))];
+      for (let x = 0; x < w; x++) { tmp[o + x] = acc / k; acc += src[o + Math.min(w - 1, x + r + 1)] - src[o + Math.max(0, x - r)]; } }
+    for (let x = 0; x < w; x++) { let acc = 0;
+      for (let y = -r; y <= r; y++) acc += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+      for (let y = 0; y < h; y++) { out[y * w + x] = acc / k; acc += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x]; } }
+    return out;
+  }
+  function makeMaps(cls, w, h) {
+    const red = new Float32Array(w * h), grn = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) { if (cls[i] === 1) red[i] = 1; else if (cls[i] === 2) grn[i] = 1; }
+    return { red: boxBlur(red, w, h, 1), grn: boxBlur(grn, w, h, 1), w, h };
+  }
+  function bil(map, w, h, x, y) {
+    x -= 0.5; y -= 0.5;
+    const x0 = Math.floor(x), y0 = Math.floor(y);
+    if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) return -1;
+    const fx = x - x0, fy = y - y0, i = y0 * w + x0;
+    return (map[i] * (1 - fx) + map[i + 1] * fx) * (1 - fy) + (map[i + w] * (1 - fx) + map[i + w + 1] * fx) * fy;
+  }
+
+  // ---------------- board-model sample points ----------------
+  const SAMPLES = (() => {
+    const s = [];
+    const rings = [[3.2, 'B'], [10.5, 'O'], [13.6, 'O'], [19.5, 'N'], [94, 'N'], [101.3, 'R'], [104.7, 'R'], [112, 'N'], [157, 'N'], [164.3, 'R'], [167.7, 'R'], [175, 'N']];
+    for (const [r, k] of rings) {
+      if (k === 'B' || k === 'O') { for (let i = 0; i < 12; i++) { const a = i * 30 * RAD; s.push([r * Math.sin(a), r * Math.cos(a), k === 'B' ? 1 : 2, 1.2]); } continue; }
+      for (let seg = 0; seg < 20; seg++) for (const off of [-5.5, -2.7, 0, 2.7, 5.5]) {
+        const a = (seg * 18 + off) * RAD, col = k === 'R' ? (seg % 2 === 0 ? 1 : 2) : 0;
+        s.push([r * Math.sin(a), r * Math.cos(a), col, col ? 1 : 0.5]);
+      }
+    }
+    return s;
+  })();
+  const COLOR_SAMPLES = SAMPLES.filter(p => p[2] && Math.hypot(p[0], p[1]) > 90);
+
+  function matchScore(H, maps, samples = SAMPLES) {
+    const { red, grn, w, h } = maps;
+    let sc = 0, tot = 0;
+    for (const [X, Y, c, wt] of samples) {
+      const [u, v] = H3.apply(H, X, Y);
+      tot += wt;
+      const pr = bil(red, w, h, u, v); if (pr < 0) continue;
+      const pg = bil(grn, w, h, u, v);
+      sc += wt * (c === 1 ? pr - 0.5 * pg : c === 2 ? pg - 0.5 * pr : 1 - pr - pg);
+    }
+    return sc / tot;
+  }
+  function refine(H, maps, steps = [3, 1.5, 0.75, 0.35]) {
+    let pts = refPts(H), best = matchScore(H, maps), bestH = H;
+    for (const st of steps) {
+      for (let pass = 0; pass < 6; pass++) {
+        let improved = false;
+        for (let k = 0; k < 8; k++) for (const sg of [1, -1]) {
+          const cand = pts.map(p => p.slice());
+          cand[k >> 1][k & 1] += sg * st;
+          const Hc = H3.from4(REF, cand); if (!Hc) continue;
+          const sc = matchScore(Hc, maps);
+          if (sc > best + 1e-6) { best = sc; bestH = Hc; pts = cand; improved = true; break; }
+        }
+        if (!improved) break;
+      }
+    }
+    return { H: bestH, score: best };
+  }
+
+  // ---------------- camera pose from homography ----------------
+  function pose(H, w, h) {
+    const cx = w / 2, cy = h / 2;
+    const Hc = H3.mul(H3.T(-cx, -cy), H);
+    const h11 = Hc[0], h21 = Hc[3], h31 = Hc[6], h12 = Hc[1], h22 = Hc[4], h32 = Hc[7];
+    const a1 = h11 * h12 + h21 * h22, b1 = h31 * h32, a2 = h11 * h11 + h21 * h21 - h12 * h12 - h22 * h22, b2 = h31 * h31 - h32 * h32;
+    const wv = -(a1 * b1 + a2 * b2) / (a1 * a1 + a2 * a2 || 1e-12);
+    const fDef = 0.8 * Math.max(w, h);
+    let f = wv > 0 ? 1 / Math.sqrt(wv) : fDef;
+    if (!(f > 0.55 * Math.max(w, h) && f < 1.5 * Math.max(w, h))) f = fDef;
+    const col = j => [Hc[j] / f, Hc[3 + j] / f, Hc[6 + j]];
+    let r1 = col(0), r2 = col(1), t = col(2);
+    const lam = 2 / (Math.hypot(...r1) + Math.hypot(...r2));
+    r1 = r1.map(v => v * lam); r2 = r2.map(v => v * lam); t = t.map(v => v * lam);
+    if (t[2] < 0) { r1 = r1.map(v => -v); r2 = r2.map(v => -v); t = t.map(v => -v); }
+    const r3 = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]];
+    // camera centre in board coords: C = -R^T t
+    const C = [0, 1, 2].map(i => -([r1, r2, r3][i][0] * t[0] + [r1, r2, r3][i][1] * t[1] + [r1, r2, r3][i][2] * t[2]));
+    if (C[2] < 0) { /* degenerate sign; camera must be in front of the board */ C[0] = -C[0]; C[1] = -C[1]; C[2] = -C[2]; }
+    const az = Math.atan2(C[0], C[2]) / RAD, el = Math.atan2(C[1], Math.hypot(C[0], C[2])) / RAD;
+    const tilt = Math.acos(Math.min(1, C[2] / Math.hypot(...C))) / RAD;
+    function project(X, Y, Z) {
+      const x = r1[0] * X + r2[0] * Y + r3[0] * Z + t[0], y = r1[1] * X + r2[1] * Y + r3[1] * Z + t[1], z = r1[2] * X + r2[2] * Y + r3[2] * Z + t[2];
+      return [f * x / z + cx, f * y / z + cy];
+    }
+    return { f, az, el, tilt, dist: Math.hypot(...C), project };
+  }
+
+  // ---------------- automatic board detection ----------------
+  function detect(img) {
+    const { data, width: w, height: h } = img;
+    const n = w * h, md = Math.min(w, h);
+    const { cls, lum } = classify(data, n);
+    const mask = new Uint8Array(n); for (let i = 0; i < n; i++) mask[i] = cls[i] ? 1 : 0;
+    const { lab, comps } = labelCC(dilate(mask, w, h), w, h);
+    const ringC = comps.filter(c => {
+      const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
+      return bw > 0.07 * md && bh > 0.07 * md && c.n / (bw * bh) < 0.5 && bw / bh < 6 && bh / bw < 6 && c.n > 120;
+    }).sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0));
+    if (!ringC.length) return { ok: false, reason: lum < 45 ? 'dark' : 'noboard', lum };
+    // prefer the biggest ring that contains a concentric inner ring (treble)
+    let ring = ringC[0];
+    for (const c of ringC) {
+      const cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2, sz = c.x1 - c.x0;
+      const inner = ringC.find(o => o !== c && Math.abs((o.x0 + o.x1) / 2 - cx) < 0.12 * sz && Math.abs((o.y0 + o.y1) / 2 - cy) < 0.12 * sz && (o.x1 - o.x0) / sz > 0.5 && (o.x1 - o.x0) / sz < 0.75);
+      if (inner) { ring = c; break; }
+    }
+    // outer edge points by angular scan
+    const cx = (ring.x0 + ring.x1 + 1) / 2, cy = (ring.y0 + ring.y1 + 1) / 2;
+    const NB = 360, best = new Float64Array(NB).fill(-1), bx = new Float64Array(NB), by = new Float64Array(NB);
+    for (let y = ring.y0; y <= ring.y1; y++) for (let x = ring.x0; x <= ring.x1; x++) {
+      const i = y * w + x; if (lab[i] !== ring.id || !mask[i]) continue;
+      const dx = x + 0.5 - cx, dy = y + 0.5 - cy, d2 = dx * dx + dy * dy;
+      const b = Math.floor((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI) * NB) % NB;
+      if (d2 > best[b]) { best[b] = d2; bx[b] = x + 0.5; by[b] = y + 0.5; }
+    }
+    const pts = [];
+    for (let b = 0; b < NB; b++) if (best[b] > 0) {
+      const dx = bx[b] - cx, dy = by[b] - cy, d = Math.sqrt(best[b]);
+      pts.push([bx[b] + 0.5 * dx / d, by[b] + 0.5 * dy / d]);
+    }
+    if (pts.length < 120) return { ok: false, reason: 'partial', lum };
+    const fit = robustEllipse(pts);
+    if (!fit) return { ok: false, reason: 'noboard', lum };
+    const E = ellipseOf(fit.C);
+    if (!E || E.minor / E.major < 0.22 || fit.rms > 3) return { ok: false, reason: 'noboard', lum };
+
+    // bull centre
+    const [a, b2, c, d, e, f] = fit.C;
+    const rho = (x, y) => (a * (x - E.x) ** 2 + b2 * (x - E.x) * (y - E.y) + c * (y - E.y) ** 2) / -E.F0;
+    let bxs = 0, bys = 0, bn = 0;
+    const rx = Math.ceil(E.major * 0.2);
+    for (let y = Math.max(0, Math.floor(E.y - rx)); y < Math.min(h, E.y + rx); y++) for (let x = Math.max(0, Math.floor(E.x - rx)); x < Math.min(w, E.x + rx); x++) {
+      if (!cls[y * w + x]) continue;
+      if (rho(x + 0.5, y + 0.5) < 0.16 * 0.16) { bxs += x + 0.5; bys += y + 0.5; bn++; }
+    }
+    let bull = [E.x, E.y];
+    const expected = 0.0087 * Math.PI * E.major * E.minor;
+    if (bn > 0.25 * expected) {
+      bull = [bxs / bn, bys / bn];
+      // second pass around the first estimate
+      let sx = 0, sy = 0, sn = 0;
+      for (let y = Math.max(0, Math.floor(bull[1] - rx)); y < Math.min(h, bull[1] + rx); y++) for (let x = Math.max(0, Math.floor(bull[0] - rx)); x < Math.min(w, bull[0] + rx); x++) {
+        if (!cls[y * w + x]) continue;
+        const px = x + 0.5 - bull[0] + E.x, py = y + 0.5 - bull[1] + E.y;
+        if (rho(px, py) < 0.125 * 0.125) { sx += x + 0.5; sy += y + 0.5; sn++; }
+      }
+      if (sn > 0.25 * expected) bull = [sx / sn, sy / sn];
+    }
+
+    // projective rectification using pole/polar: vanishing line = C * bull
+    const s = E.major, T = [s, 0, E.x, 0, s, E.y, 0, 0, 1];
+    const Cm = [a, b2 / 2, d / 2, b2 / 2, c, e / 2, d / 2, e / 2, f];
+    const Tt = [T[0], T[3], T[6], T[1], T[4], T[7], T[2], T[5], T[8]];
+    const Cn = H3.mul(Tt, H3.mul(Cm, T));
+    const bn2 = [(bull[0] - E.x) / s, (bull[1] - E.y) / s, 1];
+    let l = [0, 1, 2].map(i => Cn[i * 3] * bn2[0] + Cn[i * 3 + 1] * bn2[1] + Cn[i * 3 + 2] * bn2[2]);
+    l = l.map(v => v / l[2]);
+    const Hpi = [1, 0, 0, 0, 1, 0, -l[0], -l[1], 1]; // inverse of [[1,0,0],[0,1,0],[l1,l2,1]]
+    const Hpit = [Hpi[0], Hpi[3], Hpi[6], Hpi[1], Hpi[4], Hpi[7], Hpi[2], Hpi[5], Hpi[8]];
+    const Ca = H3.mul(Hpit, H3.mul(Cn, Hpi)); // conic in affine-rectified frame
+    const Q = [Ca[0], Ca[1], Ca[3], Ca[4]], q = [Ca[2], Ca[5]], sc0 = Ca[8];
+    const dq = Q[0] * Q[3] - Q[1] * Q[2];
+    const c0 = [-(Q[3] * q[0] - Q[1] * q[1]) / dq, -(-Q[2] * q[0] + Q[0] * q[1]) / dq];
+    const k = Q[0] * c0[0] * c0[0] + 2 * Q[1] * c0[0] * c0[1] + Q[3] * c0[1] * c0[1] - sc0;
+    const P = Q.map(v => v / k);
+    // P^-1/2 via eigen decomposition (2x2 symmetric)
+    const tr = P[0] + P[3], dtm = Math.sqrt((P[0] - P[3]) ** 2 + 4 * P[1] * P[1]);
+    const L1 = (tr + dtm) / 2, L2 = (tr - dtm) / 2;
+    if (!(L1 > 0 && L2 > 0)) return { ok: false, reason: 'noboard', lum };
+    let v1 = Math.abs(P[1]) > 1e-12 ? [L1 - P[3], P[1]] : (P[0] >= P[3] ? [1, 0] : [0, 1]);
+    const nv = Math.hypot(...v1); v1 = [v1[0] / nv, v1[1] / nv];
+    const v2 = [-v1[1], v1[0]];
+    const i1 = 1 / Math.sqrt(L1), i2 = 1 / Math.sqrt(L2);
+    const Ph = [i1 * v1[0] * v1[0] + i2 * v2[0] * v2[0], i1 * v1[0] * v1[1] + i2 * v2[0] * v2[1], 0, 0];
+    Ph[2] = Ph[1]; Ph[3] = i1 * v1[1] * v1[1] + i2 * v2[1] * v2[1];
+    const base = H3.mul(T, Hpi);
+    const Hof = th => {
+      const cs = Math.cos(th * RAD), sn = Math.sin(th * RAD);
+      // M = Ph * Rot(th) * diag(1,-1) / 170
+      const R00 = cs, R01 = sn, R10 = sn, R11 = -cs; // Rot*F
+      const M = [(Ph[0] * R00 + Ph[1] * R10) / 170, (Ph[0] * R01 + Ph[1] * R11) / 170, (Ph[2] * R00 + Ph[3] * R10) / 170, (Ph[2] * R01 + Ph[3] * R11) / 170];
+      return H3.mul(base, [M[0], M[1], c0[0], M[2], M[3], c0[1], 0, 0, 1]);
+    };
+    // rotation: colour pattern repeats every 36 deg; choose the candidate with 20 on top
+    const maps = makeMaps(cls, w, h);
+    const scores = [];
+    for (let th = 0; th < 36; th += 1) scores.push([th, matchScore(Hof(th), maps, COLOR_SAMPLES)]);
+    scores.sort((p, q2) => q2[1] - p[1]);
+    let th0 = scores[0][0];
+    for (let dt = -0.8; dt <= 0.8; dt += 0.2) { const sc = matchScore(Hof(th0 + dt), maps, COLOR_SAMPLES); if (sc > scores[0][1]) { scores[0][1] = sc; th0 = th0 + dt; } }
+    let bestH = null, bestUp = -Infinity;
+    for (let kk = 0; kk < 10; kk++) {
+      const H = Hof(th0 + kk * 36);
+      const c00 = H3.apply(H, 0, 0), top = H3.apply(H, 0, 120);
+      const up = -(top[1] - c00[1]) / Math.hypot(top[0] - c00[0], top[1] - c00[1]);
+      if (up > bestUp) { bestUp = up; bestH = H; }
+    }
+    const rf = refine(bestH, maps);
+    return { ok: true, H: rf.H, score: rf.score, colorScore: matchScore(rf.H, maps, COLOR_SAMPLES), ellipse: E, rms: fit.rms, lum, w, h, maps };
+  }
+
+  // quality checks for user feedback (H in frame coords of size w x h)
+  function assess(H, w, h, score, lum) {
+    const P = pose(H, w, h);
+    const ring = [];
+    for (let k = 0; k < 36; k++) { const a = k * 10 * RAD; ring.push(H3.apply(H, 226 * Math.sin(a), 226 * Math.cos(a))); }
+    const inFrame = ring.every(([x, y]) => x > 2 && y > 2 && x < w - 2 && y < h - 2);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const [x, y] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const size = Math.max(x1 - x0, y1 - y0) / Math.min(w, h);
+    const side = Math.abs(P.az), view = P.tilt;
+    const checks = [
+      { id: 'board', ok: score > 0.5, warn: score > 0.35, label: 'Tábla', value: score > 0.5 ? 'Megvan' : 'Bizonytalan' },
+      { id: 'angle', ok: view >= 28 && view <= 62, warn: view >= 18 && view <= 70, label: 'Szög', value: Math.round(view) + '°', hint: view < 28 ? 'Fordítsd jobban oldalra, kb. 45°-ra' : view > 62 ? 'Túl oldalról nézi, fordítsd a tábla felé' : '' },
+      { id: 'height', ok: P.el <= 12 && P.el >= -35, warn: P.el <= 25 && P.el >= -50, label: 'Magasság', value: (P.el > 0 ? '+' : '') + Math.round(P.el) + '°', hint: P.el > 12 ? 'Engedd lejjebb, a tábla közepéig vagy kicsit alá' : P.el < -35 ? 'Emeld feljebb a telefont' : '' },
+      { id: 'size', ok: size > 0.42 && inFrame, warn: size > 0.3 && inFrame, label: 'Méret', value: !inFrame ? 'Kilóg' : Math.round(size * 100) + '%', hint: !inFrame ? 'A tábla kilóg, vidd hátrébb a telefont' : size <= 0.42 ? 'Vidd közelebb a telefont vagy nagyíts' : '' },
+      { id: 'light', ok: lum > 55 && lum < 225, warn: lum > 38, label: 'Fény', value: lum < 55 ? 'Kevés' : lum > 225 ? 'Túl erős' : 'Jó', hint: lum <= 55 ? 'Kapcsolj több fényt vagy a zseblámpát' : '' },
+    ];
+    return { pose: P, checks, ok: checks.every(c => c.warn) && checks[0].ok };
+  }
+
+  // ---------------- dart detector ----------------
+  class Detector {
+    constructor(video, onEvent) {
+      this.v = video; this.cb = onEvent || (() => {});
+      this.lo = document.createElement('canvas'); this.loX = this.lo.getContext('2d', { willReadFrequently: true });
+      this.hi = document.createElement('canvas'); this.hiX = this.hi.getContext('2d', { willReadFrequently: true });
+      this.mode = 'off'; this.cal = null; this.noise = 12; this.motion = 0; this.debug = {};
+      this.reset();
+    }
+    reset() { this.prev = null; this.ref = null; this.quiet = 0; this.dirty = false; this.bigFrames = 0; this.person = false; this.darts = []; this.needBase = true; this.lastSeen = 0; }
+    setCalib(H, vw, vh) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let k = 0; k < 72; k++) { const a = k * 5 * RAD; const [u, v] = H3.apply(H, 228 * Math.sin(a), 228 * Math.cos(a)); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+      const bw = x1 - x0, bh = y1 - y0, m = 0.24;
+      const rx = Math.max(0, Math.floor(x0 - m * bw)), ry = Math.max(0, Math.floor(y0 - m * bh));
+      const rx1 = Math.min(vw, Math.ceil(x1 + m * bw)), ry1 = Math.min(vh, Math.ceil(y1 + m * bh));
+      const roi = { x: rx, y: ry, w: rx1 - rx, h: ry1 - ry };
+      const sLo = Math.min(1, 260 / Math.max(roi.w, roi.h)), sHi = Math.min(1, 820 / Math.max(roi.w, roi.h));
+      this.lo.width = Math.max(8, Math.round(roi.w * sLo)); this.lo.height = Math.max(8, Math.round(roi.h * sLo));
+      this.hi.width = Math.max(8, Math.round(roi.w * sHi)); this.hi.height = Math.max(8, Math.round(roi.h * sHi));
+      const sxh = this.hi.width / roi.w, syh = this.hi.height / roi.h;
+      const Hhi = H3.mul([sxh, 0, 0, 0, syh, 0, 0, 0, 1], H3.mul(H3.T(-roi.x, -roi.y), H));
+      let area = 0; const poly = [];
+      for (let k = 0; k < 72; k++) { const a = k * 5 * RAD; poly.push(H3.apply(Hhi, 170 * Math.sin(a), 170 * Math.cos(a))); }
+      for (let k = 0; k < poly.length; k++) { const p = poly[k], q = poly[(k + 1) % poly.length]; area += p[0] * q[1] - q[0] * p[1]; }
+      area = Math.abs(area) / 2;
+      this.cal = { H, Hi: H3.inv(H), vw, vh, roi, sxh, syh, Hhi, Hhii: H3.inv(Hhi), disk: area, pose: pose(H, vw, vh) };
+      this.minA = Math.max(28, 0.0022 * area); this.maxA = 0.13 * area;
+      this.reset();
+    }
+    clearCalib() { this.cal = null; this.reset(); }
+    setMode(m) { if (m !== this.mode) { this.mode = m; this.quiet = 0; } }
+    newTurn() { this.darts = []; this.person = false; this.bigFrames = 0; }
+    popDart() { this.darts.pop(); }
+    grab(cv, cx) { const r = this.cal.roi; cx.drawImage(this.v, r.x, r.y, r.w, r.h, 0, 0, cv.width, cv.height); return cx.getImageData(0, 0, cv.width, cv.height).data; }
+    tick() {
+      if (!this.cal || this.mode === 'off' || this.v.readyState < 2) return;
+      const d = this.grab(this.lo, this.loX), n = this.lo.width * this.lo.height;
+      let frac = 0;
+      if (this.prev) {
+        const thr = Math.max(42, this.noise * 4.5);
+        let ch = 0; const hist = new Uint32Array(64);
+        for (let j = 0; j < d.length; j += 4) {
+          const v = Math.abs(d[j] - this.prev[j]) + Math.abs(d[j + 1] - this.prev[j + 1]) + Math.abs(d[j + 2] - this.prev[j + 2]);
+          if (v > thr) ch++;
+          hist[v > 63 ? 63 : v]++;
+        }
+        let acc = 0, med = 0; for (; med < 64; med++) { acc += hist[med]; if (acc >= n / 2) break; }
+        frac = ch / n;
+        if (frac < 0.01) this.noise = this.noise * 0.95 + Math.max(4, med * 1.5) * 0.05;
+      }
+      this.prev = d; this.motion = frac;
+      if (frac > 0.0022) { this.quiet = 0; this.dirty = true; if (frac > 0.03) this.bigFrames++; }
+      else this.quiet++;
+      if (this.bigFrames >= 4) this.person = true;
+      if (this.quiet === 4) {
+        if (this.needBase || !this.ref) { this.ref = this.grab(this.hi, this.hiX); this.needBase = false; this.dirty = false; this.bigFrames = 0; this.person = false; return; }
+        if (this.dirty) { this.dirty = false; this.evaluate(); }
+      }
+      if (this.quiet > 0 && this.quiet % 45 === 0 && this.ref) this.drift();
+    }
+    gain(cur, ref) {
+      const rs = [];
+      for (let j = 0; j < cur.length; j += 4 * 37) rs.push((cur[j] + cur[j + 1] + cur[j + 2] + 12) / (ref[j] + ref[j + 1] + ref[j + 2] + 12));
+      rs.sort((a, b) => a - b);
+      return Math.min(1.6, Math.max(0.6, rs[rs.length >> 1] || 1));
+    }
+    // change map; pixels that only got uniformly darker (shadows) are suppressed
+    diffMap(cur, ref, g) {
+      const n = cur.length >> 2, D = new Uint16Array(n);
+      for (let i = 0, j = 0; i < n; i++, j += 4) {
+        const r0 = g * ref[j], g0 = g * ref[j + 1], b0 = g * ref[j + 2], r1 = cur[j], g1 = cur[j + 1], b1 = cur[j + 2];
+        let d = Math.abs(r1 - r0) + Math.abs(g1 - g0) + Math.abs(b1 - b0);
+        if (d > 24) {
+          const rr = r0 * r0 + g0 * g0 + b0 * b0;
+          if (rr > 2500) {
+            const k = (r1 * r0 + g1 * g0 + b1 * b0) / rr;
+            if (k > 0.25 && k < 0.97) {
+              const res = Math.abs(r1 - k * r0) + Math.abs(g1 - k * g0) + Math.abs(b1 - k * b0);
+              if (res < Math.max(14, 0.08 * k * (r0 + g0 + b0))) d *= 0.15;
+            }
+          }
+        }
+        D[i] = d;
+      }
+      return D;
+    }
+    // hysteresis segmentation of the change map
+    segment(D) {
+      const w = this.hi.width, h = this.hi.height, n = w * h;
+      // robust noise level of the change map itself (most pixels did not change)
+      const hist = new Uint32Array(256);
+      for (let i = 0; i < n; i += 3) hist[D[i] > 255 ? 255 : D[i]]++;
+      let acc = 0, med = 0; const half = Math.ceil(n / 3) / 2;
+      for (; med < 255; med++) { acc += hist[med]; if (acc >= half) break; }
+      this.dmed = Math.max(2, med);
+      const th = Math.max(62, this.dmed * 7), tl = Math.max(30, this.dmed * 3.5);
+      const lab = new Int32Array(n), stack = new Int32Array(n), pix = new Int32Array(n);
+      const comps = []; let id = 0, pp = 0, area = 0;
+      for (let s = 0; s < n; s++) {
+        if (D[s] <= th || lab[s]) continue;
+        id++; const c = { id, start: pp, n: 0, x0: w, y0: h, x1: 0, y1: 0 };
+        let sp = 0; stack[sp++] = s; lab[s] = id;
+        while (sp) {
+          const i = stack[--sp], x = i % w, y = (i - x) / w;
+          pix[pp++] = i; c.n++;
+          if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+          for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue;
+            for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue; const k = yy * w + xx; if (!lab[k] && D[k] > tl) { lab[k] = id; stack[sp++] = k; } } }
+        }
+        if (c.n >= 10) { comps.push(c); area += c.n; }
+      }
+      comps.sort((a, b) => b.n - a.n);
+      return { comps, pix, area, w, h };
+    }
+    locate(seg, D) {
+      const { comps, pix, w } = seg;
+      const main = comps[0]; if (!main) return null;
+      const grp = [main], pad = 14;
+      for (const c of comps.slice(1)) {
+        if (c.n < 12) continue;
+        if (c.x0 <= main.x1 + pad && c.x1 >= main.x0 - pad && c.y0 <= main.y1 + pad && c.y1 >= main.y0 - pad) grp.push(c);
+      }
+      const P = [];
+      for (const c of grp) for (let k = c.start; k < c.start + c.n; k++) P.push(pix[k]);
+      const n = P.length;
+      // weighted PCA (strong changes = dart body) for the shaft axis
+      let sw = 0, mx = 0, my = 0;
+      for (const i of P) { const x = i % w, wt = Math.min(D[i], 300); sw += wt; mx += wt * (x + 0.5); my += wt * ((i - x) / w + 0.5); }
+      mx /= sw; my /= sw;
+      let cxx = 0, cxy = 0, cyy = 0;
+      for (const i of P) { const x = i % w, wt = Math.min(D[i], 300), dx = x + 0.5 - mx, dy = (i - x) / w + 0.5 - my; cxx += wt * dx * dx; cxy += wt * dx * dy; cyy += wt * dy * dy; }
+      cxx /= sw; cxy /= sw; cyy /= sw;
+      const tr = cxx + cyy, dt = Math.sqrt((cxx - cyy) ** 2 + 4 * cxy * cxy), l1 = (tr + dt) / 2, l2 = Math.max(1e-6, (tr - dt) / 2);
+      let ax = Math.abs(cxy) > 1e-9 ? [l1 - cyy, cxy] : (cxx >= cyy ? [1, 0] : [0, 1]);
+      const na = Math.hypot(...ax); ax = [ax[0] / na, ax[1] / na];
+      // model direction of the dart shaft (tip -> tail) from the camera pose
+      const cal = this.cal;
+      const vc = [cal.roi.x + mx / cal.sxh, cal.roi.y + my / cal.syh];
+      const bp = H3.apply(cal.Hi, vc[0], vc[1]);
+      const p0 = cal.pose.project(bp[0], bp[1], 0), p1 = cal.pose.project(bp[0], bp[1], 60);
+      let md = [(p1[0] - p0[0]) * cal.sxh, (p1[1] - p0[1]) * cal.syh];
+      const nm = Math.hypot(...md) || 1; md = [md[0] / nm, md[1] / nm];
+      const elong = Math.sqrt(l1 / l2);
+      const dir = elong > 2.2 ? (ax[0] * md[0] + ax[1] * md[1] >= 0 ? ax : [-ax[0], -ax[1]]) : md;
+      // ridge tracking: start on the dart body and walk along the shaft towards the tip
+      const pxmm = nm / 60, hh = this.hi.height, lowT = Math.max(26, this.dmed * 4.5);
+      const S = (x, y) => {
+        x -= 0.5; y -= 0.5; const x0 = Math.floor(x), y0 = Math.floor(y);
+        if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= hh - 1) return 0;
+        const fx = x - x0, fy = y - y0, i = y0 * w + x0;
+        return (D[i] * (1 - fx) + D[i + 1] * fx) * (1 - fy) + (D[i + w] * (1 - fx) + D[i + w + 1] * fx) * fy;
+      };
+      const th = Math.max(62, this.dmed * 7);
+      // most tip-ward cluster of strong change pixels near the axis
+      const half = Math.max(4, Math.min(12, 2.2 * Math.sqrt(l2)));
+      const Q = [];
+      for (const i of P) {
+        if (D[i] <= th) continue;
+        const xx = i % w, px = xx + 0.5 - mx, py = (i - xx) / w + 0.5 - my;
+        const along = px * dir[0] + py * dir[1], perp = -px * dir[1] + py * dir[0];
+        if (Math.abs(perp) <= half) Q.push([along, perp]);
+      }
+      if (Q.length < 5) return null;
+      Q.sort((q1, q2) => q1[0] - q2[0]);
+      let k0 = 0;
+      for (let k = 0; k < Q.length; k++) { let c = 0; for (let m = k; m < Q.length && Q[m][0] < Q[k][0] + 2; m++) c++; if (c >= 3) { k0 = k; break; } }
+      const d = [-dir[0], -dir[1]], nv = [-d[1], d[0]];
+      // start inside the barrel and walk the ridge towards the tip
+      let pa = 0, pn = 0;
+      for (let k = k0; k < Q.length && Q[k][0] < Q[k0][0] + 6; k++) { pa += Q[k][1]; pn++; }
+      const needle = 23 * pxmm, sa = Q[k0][0] + 6 + needle, sp = pa / pn;
+      let x = mx + dir[0] * sa - dir[1] * sp, y = my + dir[1] * sa + dir[0] * sp, gap = 0, steps = 0, B = 0, last = 0;
+      const prof = [], path = [], maxSteps = Math.ceil(6 + 2 * needle + 14);
+      const thrOf = () => B ? Math.max(lowT * 1.6, 0.22 * B) : lowT;
+      for (; steps < maxSteps; steps++) {
+        x += d[0]; y += d[1];
+        let bo = 0, bv = -1;
+        for (let o = -1.5; o <= 1.501; o += 0.5) { const v = S(x + nv[0] * o, y + nv[1] * o) + 0.5 * (S(x + nv[0] * (o - 0.7), y + nv[1] * (o - 0.7)) + S(x + nv[0] * (o + 0.7), y + nv[1] * (o + 0.7))); if (v > bv) { bv = v; bo = o; } }
+        const v = bv / 2;
+        prof.push(v); path.push([x + nv[0] * bo, y + nv[1] * bo]);
+        if (prof.length === 5) B = [...prof].sort((p1, p2) => p1 - p2)[2];
+        if (v > thrOf()) { x += nv[0] * bo * 0.6; y += nv[1] * bo * 0.6; gap = 0; last = prof.length - 1; }
+        else if (++gap > 2) break;
+      }
+      const thr = thrOf();
+      // an isolated hit after a gap is noise, not the point
+      while (last > 1 && prof[last - 1] <= thr) { last--; while (last > 0 && prof[last] <= thr) last--; }
+      let [tx, ty] = path[last] || [mx, my];
+      if (last + 1 < prof.length) { // sub-pixel edge
+        const loc = prof.slice(Math.max(0, last - 3), last + 1).sort((p1, p2) => p1 - p2)[1] || prof[last];
+        const hv = Math.max(thr, 0.5 * loc), a1 = prof[last], a2 = prof[last + 1];
+        const fr = a1 > hv && a1 > a2 ? Math.min(1, (a1 - hv) / (a1 - a2)) : 0;
+        tx += d[0] * fr; ty += d[1] * fr;
+      }
+      // is the end the barrel front (point not visible) or the steel point itself?
+      const widthAt = (cx2, cy2) => {
+        const vals = []; let pk = 0;
+        for (let o = -6; o <= 6.001; o += 0.5) { const v = S(cx2 + nv[0] * o, cy2 + nv[1] * o); vals.push(v); if (v > pk) pk = v; }
+        const lim = Math.max(thr * 0.7, 0.3 * pk); let lo = -1, hi = -1;
+        vals.forEach((v, i) => { if (v > lim) { if (lo < 0) lo = i; hi = i; } });
+        return lo < 0 ? 0 : (hi - lo + 1) * 0.5;
+      };
+      // find the barrel front (width drop) and decide how much of the steel point was seen
+      const wid = path.slice(0, last + 1).map(p2 => widthAt(p2[0], p2[1]));
+      const sm = wid.map((v, k) => [wid[Math.max(0, k - 1)], v, wid[Math.min(wid.length - 1, k + 1)]].sort((p1, p2) => p1 - p2)[1]);
+      const wBar = [...sm.slice(0, 4)].sort((p1, p2) => p1 - p2)[Math.min(2, Math.max(0, Math.min(4, sm.length) - 1))] || 0;
+      let F = last;
+      for (let k = 2; k <= last; k++) if (sm[k] < 0.65 * wBar) { F = k; break; }
+      // a blob after the thin point is a shadow / noise, not dart: cut it off
+      let tl2 = last;
+      while (tl2 > F && wid[tl2] > 1.25 * wBar) tl2--;
+      if (tl2 !== last) { last = tl2; [tx, ty] = path[last]; }
+      const thin = last - F;
+      let extra = 0, sure = elong > 2.2;
+      // the walk must reach the most tip-ward strong pixels; otherwise trust those pixels directly
+      const endAlong = (tx - mx) * dir[0] + (ty - my) * dir[1];
+      if (last < 3 || endAlong > Q[k0][0] + 4) {
+        tx = mx + dir[0] * Q[k0][0] - dir[1] * sp; ty = my + dir[1] * Q[k0][0] + dir[0] * sp; sure = false;
+        last = F = 0;
+      }
+      // only trust the width test when barrel and point are clearly separable at this resolution
+      const latPx = cal.sxh * cal.pose.f / Math.max(300, cal.pose.dist), needlePx = 2.3 * latPx + 1.2;
+      const decidable = wBar >= 1.6 * needlePx;
+      if (sure && decidable && path[F] && thin < 0.6 * needle) {
+        extra = needle - thin; tx = path[F][0] + d[0] * needle; ty = path[F][1] + d[1] * needle;
+      }
+      this.debug.ridge = { steps, last, F, thin, decidable, latPx: +latPx.toFixed(2), B: Math.round(B), thr: Math.round(thr), wBar, wid: wid.join(','), sm: sm.join(','), extra: +extra.toFixed(1) };
+      this.debug.prof = prof.map(Math.round);
+      const b = H3.apply(cal.Hhii, tx, ty);
+      const idx = [], step = Math.max(1, Math.floor(n / 400));
+      for (let q = 0; q < n; q += step) idx.push(P[q]);
+      this.debug.last = { elong: +elong.toFixed(2), n, pxmm: +pxmm.toFixed(2), dmed: this.dmed, r: this.debug.ridge && { st: this.debug.ridge.steps, last: this.debug.ridge.last, F: this.debug.ridge.F, B: this.debug.ridge.B, wBar: this.debug.ridge.wBar, ex: this.debug.ridge.extra, dec: this.debug.ridge.decidable }, prof: (this.debug.prof || []).join(" ") };
+      if (g.DP_DEBUG) this.debug.dump = { D, w, h: hh, P, tip: [tx, ty], dir, mx, my };
+      return { board: b, tipHi: [tx, ty], tipVideo: [cal.roi.x + tx / cal.sxh, cal.roi.y + ty / cal.syh], area: n, elong, idx, sure };
+    }
+    evaluate() {
+      const cur = this.grab(this.hi, this.hiX);
+      if (!this.ref) { this.ref = cur; return; }
+      const g = this.gain(cur, this.ref);
+      if (this.person) {
+        if (this.mode === 'takeout' || this.darts.length) {
+          if (this.removed(cur)) { this.ref = cur; this.darts = []; this.person = false; this.bigFrames = 0; this.cb({ type: 'takeout' }); return; }
+        }
+        const seg = this.segment(this.diffMap(cur, this.ref, g));
+        if (seg.area < this.maxA) { this.ref = cur; this.person = false; this.bigFrames = 0; this.cb({ type: 'rebase' }); }
+        return;
+      }
+      this.bigFrames = 0;
+      if (this.mode !== 'throw') return;
+      const D = this.diffMap(cur, this.ref, g);
+      const seg = this.segment(D);
+      this.debug.lastArea = seg.area;
+      if (seg.area < this.minA) return;
+      if (seg.area > this.maxA) { this.ref = cur; this.cb({ type: 'rebase', reason: 'light' }); return; }
+      const dt = this.locate(seg, D);
+      if (!dt) return;
+      const before = new Uint8Array(dt.idx.length * 3), after = new Uint8Array(dt.idx.length * 3);
+      dt.idx.forEach((i, k) => { for (let c = 0; c < 3; c++) { before[k * 3 + c] = this.ref[i * 4 + c]; after[k * 3 + c] = cur[i * 4 + c]; } });
+      this.darts.push({ idx: dt.idx, before, after });
+      this.ref = cur;
+      const hit = B.hit(dt.board[0], dt.board[1]);
+      const r = Math.hypot(dt.board[0], dt.board[1]);
+      const conf = r > 260 || !dt.sure ? 0.2 : Math.min(1, B.margin(dt.board[0], dt.board[1]) / 3);
+      this.cb({ type: 'dart', hit, pos: dt.board, video: dt.tipVideo, area: dt.area, conf });
+    }
+    removed(cur) {
+      for (const d of this.darts) {
+        let dB = 0, dA = 0;
+        for (let k = 0; k < d.idx.length; k++) {
+          const j = d.idx[k] * 4;
+          for (let c = 0; c < 3; c++) { dB += Math.abs(cur[j + c] - d.before[k * 3 + c]); dA += Math.abs(cur[j + c] - d.after[k * 3 + c]); }
+        }
+        if (!(dB < dA * 0.75)) return false;
+      }
+      return true;
+    }
+    // slow lighting drift: absorb tiny changes into the reference
+    drift() {
+      if (this.mode === 'off') return;
+      const cur = this.grab(this.hi, this.hiX);
+      const seg = this.segment(this.diffMap(cur, this.ref, this.gain(cur, this.ref)));
+      if (seg.area < this.minA * 0.5) this.ref = cur;
+    }
+  }
+
+  g.Vision = { H3, REF, refPts, detect, assess, pose, refine, matchScore, makeMaps, classify, Detector, SAMPLES };
+})(window);
+
+</script>
+<script>
+/* UI, camera, calibration and game flow */
+(() => {
+  'use strict';
+  const { Board: B, Game: G, Vision: V } = window;
+  const H3 = V.H3, RAD = Math.PI / 180;
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ORANGE = '#ff6a45';
+  const COLORS = Array(8).fill(ORANGE); // one app colour: every player plays on orange
+  const fmt1 = v => v.toFixed(1).replace('.', ',');
+  const SEMI = { pos: '#33d1a0', warn: '#ffc83d', neg: '#ff6a45', mute: 'rgba(255,241,214,.66)', ink: '#fff1d6' };
+  const ONP = { pos: '#0e8a5f', warn: '#b26b00', neg: '#d2361c', mute: 'rgba(29,26,22,.45)' }; // semantic colours on paper
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('dartspro.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('dartspro.' + k, JSON.stringify(v, (key, val) => key[0] === '_' ? undefined : val)); } catch (e) { /* ignore */ } },
+    del(k) { try { localStorage.removeItem('dartspro.' + k); } catch (e) { /* ignore */ } },
+  };
+  const S = Object.assign({ count: 2, names: Array.from({ length: 8 }, (_, i) => `Játékos ${i + 1}`), start: 501, out: 'double', in: 'straight', legs: 1, format: 'legs', sets: 2, setLegs: 3, camera: true, voice: true }, store.get('settings', {}));
+  const saveSettings = () => store.set('settings', S);
+  const video = $('#video');
+  const log = [];
+  const dbg = (...a) => { log.push([Math.round(performance.now()), ...a]); if (log.length > 300) log.shift(); };
+
+  document.documentElement.classList.add('js');
+  // =============== SETUP ===============
+  const OUT_TXT = { single: 'Szimpla kiszálló', double: 'Dupla kiszálló', master: 'Mester kiszálló' };
+  function formatText(c) {
+    return c.sets > 0 ? `${c.sets} nyert szettig, szettenként ${c.legs} leg` : c.legs > 1 ? `${c.legs} nyert legig` : 'Egy leg';
+  }
+  function renderPreview() {
+    const names = S.names.slice(0, S.count).map((n, i) => n.trim() || `Játékos ${i + 1}`);
+    const cfg = S.format === 'sets' ? { sets: S.sets, legs: S.setLegs } : { sets: 0, legs: S.legs };
+    const pl = names.length === 2
+      ? `<span class="first">${esc(names[0])}<small>kezd</small></span><span class="vs">vs</span><span>${esc(names[1])}</span>`
+      : names.map((n, i) => `<span${i ? '' : ' class="first"'}>${esc(n)}${i ? '' : '<small>kezd</small>'}</span>`).join('');
+    $('#preview').innerHTML = `<div class="pv-board">${B.svg({ numbers: false })}</div><div class="pv-score">${S.start}</div>
+      <div class="pv-lines"><span>${OUT_TXT[S.out]}${S.in === 'double' ? ', dupla beszálló' : ''}</span><span>${formatText(cfg)}</span></div>
+      <div class="pv-players">${pl}</div>`;
+  }
+  function renderSetup() {
+    const sets = S.format === 'sets';
+    $('#setsRow').hidden = !sets;
+    $('#sCount').textContent = S.sets; $('#sMinus').disabled = S.sets <= 1; $('#sPlus').disabled = S.sets >= 7;
+    const lv = sets ? S.setLegs : S.legs;
+    $('#legsLbl').textContent = sets ? 'Nyert leg egy szetthez' : 'Nyert leg a győzelemhez';
+    $('#lCount').textContent = lv; $('#lMinus').disabled = lv <= 1; $('#lPlus').disabled = lv >= 11;
+    $('#pList').innerHTML = Array.from({ length: S.count }, (_, i) =>
+      `<div class="item prow"><input type="text" data-i="${i}" value="${esc(S.names[i])}" maxlength="18" enterkeyhint="done" autocomplete="off" aria-label="${i + 1}. játékos neve"><button class="ib" data-del="${i}" aria-label="${i + 1}. játékos törlése"${S.count <= 1 ? ' hidden' : ''}><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>`).join('');
+    $('#pAdd').disabled = S.count >= 8;
+    $('#pNote').textContent = S.count > 1 ? `${S.count} játékos, ebben a sorrendben dobnak` : 'Egyedül gyakorolsz';
+    document.querySelectorAll('#setup .segc').forEach(sc => sc.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(S[sc.dataset.k]) === b.dataset.v))));
+    $('#optCam').checked = S.camera; $('#optVoice').checked = S.voice;
+    const saved = store.get('match', null);
+    $('#resumeBtn').hidden = !(saved && !saved.over && saved.legs);
+    renderPreview();
+  }
+  $('#pList').addEventListener('input', e => { const i = +e.target.dataset.i; if (i >= 0) { S.names[i] = e.target.value; saveSettings(); renderPreview(); } });
+  $('#pList').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+  $('#pList').addEventListener('click', e => {
+    const b = e.target.closest('[data-del]'); if (!b || S.count <= 1) return;
+    const i = +b.dataset.del;
+    S.names.splice(i, 1); S.names.push(`Játékos ${S.names.length + 1}`); S.count--;
+    saveSettings(); renderSetup(); buzz(10);
+  });
+  $('#pAdd').onclick = () => {
+    if (S.count >= 8) return;
+    S.count++; saveSettings(); renderSetup(); buzz(10);
+    const inp = $(`#pList input[data-i="${S.count - 1}"]`); if (inp) { inp.focus(); inp.select(); }
+  };
+  const stepLegs = d => { if (S.format === 'sets') S.setLegs = Math.min(11, Math.max(1, S.setLegs + d)); else S.legs = Math.min(11, Math.max(1, S.legs + d)); saveSettings(); renderSetup(); };
+  $('#lMinus').onclick = () => stepLegs(-1);
+  $('#lPlus').onclick = () => stepLegs(1);
+  $('#sMinus').onclick = () => { S.sets = Math.max(1, S.sets - 1); saveSettings(); renderSetup(); };
+  $('#sPlus').onclick = () => { S.sets = Math.min(7, S.sets + 1); saveSettings(); renderSetup(); };
+  document.querySelectorAll('#setup .segc').forEach(sc => sc.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const k = sc.dataset.k; S[k] = k === 'start' ? +b.dataset.v : b.dataset.v; saveSettings(); renderSetup();
+  }));
+  $('#optCam').onchange = e => { S.camera = e.target.checked; saveSettings(); };
+  $('#optVoice').onchange = e => { S.voice = e.target.checked; saveSettings(); };
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+    $('#envNote').textContent = 'Itt a böngésző nem ad kamerát (HTTPS kell), a pontokat gombokkal írhatod be';
+  else if (window.self !== window.top)
+    $('#envNote').textContent = 'Ebben az előnézetben a kamera le van tiltva, a pontokat gombokkal írhatod be. A kamerás módhoz nyisd meg az appot a saját címén';
+
+  let match = null;
+  $('#startBtn').onclick = () => {
+    unlockAudio();
+    match = G.newMatch({
+      players: S.names.slice(0, S.count).map((n, i) => ({ name: n.trim() || `Játékos ${i + 1}`, color: COLORS[i] })),
+      start: S.start, out: S.out, in: S.in, legs: S.format === 'sets' ? S.setLegs : S.legs, sets: S.format === 'sets' ? S.sets : 0,
+    });
+    saveMatch(); enterGame();
+  };
+  $('#resumeBtn').onclick = () => { unlockAudio(); match = store.get('match', null); if (match) enterGame(); };
+  const saveMatch = () => store.set('match', match);
+
+  // =============== AUDIO / VOICE / HAPTICS ===============
+  let ac = null;
+  function unlockAudio() {
+    try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { /* no audio */ }
+    try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) { /* ignore */ }
+  }
+  function tone(freq, dur = 0.09, type = 'sine', vol = 0.18) {
+    if (!ac) return;
+    try {
+      const o = ac.createOscillator(), gn = ac.createGain(), t = ac.currentTime;
+      o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.7, t + dur);
+      gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(gn).connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+    } catch (e) { /* ignore */ }
+  }
+  const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* ignore */ } };
+  let caller = null;
+  function pickVoice() {
+    try { const vs = speechSynthesis.getVoices(); caller = vs.find(v => /en-GB/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null; } catch (e) { /* ignore */ }
+  }
+  if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  function say(t) {
+    if (!S.voice || !window.speechSynthesis) return;
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'en-GB'; if (caller) u.voice = caller; u.rate = 0.98; speechSynthesis.speak(u); } catch (e) { /* ignore */ }
+  }
+  // the referee's words, as the PDC caller says them
+  const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  function words(n) {
+    if (n < 20) return ONES[n];
+    if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : '');
+    return 'one hundred' + (n % 100 ? ' and ' + words(n % 100) : '');
+  }
+  const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth', 'twenty-first'];
+  const ordinal = n => ORD[n] || n + 'th';
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  function gameShot(r) {
+    if (r.kind === 'match') return ['Game shot', 'and the match'];
+    if (r.kind === 'set') return ['Game shot', `and the ${ordinal(r.setNo)} set`];
+    return ['Game shot', `and the ${ordinal(r.setNo && match.cfg.sets ? r.legInSet : r.legNo)} leg`];
+  }
+
+  // =============== GAME SCREEN ===============
+  let selSlot = -1, mult = 1, padOpen = false, docked = false, paused = false;
+  let shownRem = null, remAnim = 0, lastPlayer = -1, coPrev = null;
+  const reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const show = id => { for (const s of ['setup', 'game', 'calib']) $('#' + s).hidden = s !== id; };
+
+  function enterGame() {
+    show('game');
+    selSlot = -1; mult = 1; padOpen = false; docked = !S.camera;
+    shownRem = null; lastPlayer = -1; coPrev = null;
+    buildKeys();
+    render();
+    if (S.camera) startCamera(); else manualMode('A pontokat a gombokkal írd be');
+    wake();
+    const st0 = G.state(match);
+    if (!st0.leg.turns.length && st0.legIndex === 0) setTimeout(gameOn, 400);
+  }
+  function manualMode(msg) {
+    $('#game').classList.add('nocam');
+    $('#board2d').hidden = false; $('#board2d').innerHTML = B.svg({ numbers: true });
+    setStatus(S.camera ? 'Kamera nem elérhető' : 'Kézi mód', S.camera ? SEMI.warn : SEMI.mute);
+    $('#camHint').textContent = msg || '';
+    docked = true; padOpen = false; render();
+  }
+
+  function buildKeys() {
+    let h = '';
+    for (let n = 1; n <= 20; n++) h += `<button class="key" data-s="${n}">${n}</button>`;
+    h += `<button class="key wide" data-s="25" id="bullKey">Bull<small>25</small></button><button class="key alt" data-s="0">Mellé</button><button class="key alt" data-a="undo" aria-label="Utolsó nyíl visszavonása"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button><button class="key go" data-a="next" aria-label="Következő játékos"><svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button>`;
+    $('#keys').innerHTML = h;
+  }
+  $('#mult').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; mult = +b.dataset.m; renderPad(G.state(match)); buzz(8); });
+  $('#keys').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.a) { $(b.dataset.a === 'undo' ? '#undoBtn' : '#nextBtn').click(); return; }
+    const s = +b.dataset.s;
+    const d = s === 0 ? { seg: 0, mult: 0 } : s === 25 ? { seg: 25, mult: mult === 2 ? 2 : 1 } : { seg: s, mult };
+    d.src = 'manual';
+    buzz(10); tone(660, 0.05, 'sine', 0.08);
+    enterDart(d);
+  });
+  function enterDart(d) {
+    const st = G.state(match);
+    if (selSlot >= 0 && st.turn && selSlot < st.darts.length) {
+      const i = selSlot;
+      G.setDart(match, i, d); selSlot = -1; mult = 1; if (!docked) padOpen = false; changed('edit', i);
+    } else {
+      if (st.legWinner != null || (st.turn && st.complete)) { flashRemain(); return; }
+      G.addDart(match, d); mult = 1; if (!docked) padOpen = false; changed('add');
+    }
+  }
+  // a dart tile is the correction button: tap a thrown dart to fix it, tap an empty one to type it in
+  $('#darts').addEventListener('click', e => {
+    const t = e.target.closest('.tile'); if (!t) return;
+    const i = +t.dataset.i, st = G.state(match);
+    if (i < st.darts.length) {
+      if (selSlot === i && (padOpen || docked)) { selSlot = -1; padOpen = false; }
+      else { selSlot = i; const dd = st.darts[i]; mult = dd.mult === 3 ? 3 : dd.mult === 2 ? 2 : 1; padOpen = true; }
+    } else {
+      if (st.legWinner != null || (st.turn && st.complete)) { flashRemain(); return; }
+      selSlot = -1; mult = 1; padOpen = true;
+    }
+    buzz(8); render();
+  });
+  $('#padClose').onclick = () => { padOpen = false; selSlot = -1; render(); };
+  $('#undoBtn').onclick = () => {
+    const d = G.undo(match);
+    if (!d) return;
+    if (d.src === 'cam' && det) det.popDart();
+    selSlot = -1; buzz(15); closeModal(); $('#win').hidden = true; changed('undo');
+  };
+  $('#nextBtn').onclick = () => { const st = G.state(match); if (st.legWinner != null) { legWon(); return; } nextPlayer(true); };
+  $('#quitBtn').onclick = () => openModal(`<div class="mcard" role="dialog" aria-modal="true" aria-labelledby="mTitle"><h2 id="mTitle">Kilépsz a játékból?</h2><p class="lead">Az állás megmarad, később folytathatod</p><div class="mbtns"><button class="btn pri" id="mQuit">Kilépés</button><button class="btn" id="mStay">Maradok</button></div></div>`, {
+    mQuit: () => { closeModal(); leaveGame(); }, mStay: closeModal,
+  });
+  $('#pauseBtn').onclick = () => { paused = !paused; $('#pauseBtn').innerHTML = `<svg class="ic" aria-hidden="true"><use href="#i-${paused ? 'play' : 'pause'}"/></svg>`; syncDet(); updateStatus(); };
+
+  function leaveGame() {
+    stopCamera(); stopAutoCal(); unwake(); show('setup'); renderSetup();
+  }
+
+  function changed(kind, idx) {
+    saveMatch();
+    const st = G.state(match);
+    render(st, kind, idx);
+    if ((kind === 'add' || (kind === 'edit' && st.out)) && st.turn && st.complete) {
+      if (st.out) { tone(880, 0.12); setTimeout(() => tone(1320, 0.18), 120); buzz([40, 60, 120]); setTimeout(legWon, 350); }
+      else if (st.bust) { tone(180, 0.35, 'sawtooth', 0.12); buzz([60, 40, 60]); say('No score'); }
+      else { say(st.turnPts ? cap(words(st.turnPts)) : 'No score'); if (st.turnPts === 180) confetti(40); }
+    } else if (kind === 'add') { tone(st.darts[st.darts.length - 1].seg ? 990 : 330, 0.07); buzz(20); }
+    syncDet(); updateStatus();
+  }
+
+  function nextPlayer(manual) {
+    const st = G.state(match);
+    if (st.legWinner != null) return;
+    G.confirm(match);
+    if (det) det.newTurn();
+    selSlot = -1; mult = 1; if (!docked) padOpen = false; saveMatch();
+    const ns = G.state(match);
+    render(ns, 'next');
+    const p = ns.cfg.players[ns.player], rem = ns.remaining[ns.player];
+    tone(520, 0.08); buzz(15);
+    if (rem <= 170 && ns.opened[ns.player] && B.checkout(rem, 3, ns.cfg.out)) say(`${p.name}, you require ${words(rem)}`);
+    syncDet(); updateStatus();
+    if (manual) dbg('next-manual');
+  }
+
+  // checkout: the whole screen celebrates with the PDC call, and the score can still be taken back
+  function legWon() {
+    const st = G.state(match);
+    if (st.legWinner == null || !st.result) return;
+    const r = st.result, w = st.cfg.players[r.winner];
+    const [c1, c2] = gameShot(r);
+    const sets = st.cfg.sets > 0, P = st.cfg.players;
+    const score = arr => arr.join('–');
+    let sub = `${st.turnPts} pontos kiszálló`;
+    if (r.kind === 'match') sub += sets ? `, ${score(st.stats.map(x => x.sets))} szettben` : `, ${score(st.stats.map(x => x.legs))} legben`;
+    else if (r.kind === 'set') sub += `, a szettek állása ${score(st.stats.map(x => x.sets))}`;
+    else if (sets) sub += `, ${score(st.stats.map(x => x.setLegs))} ebben a szettben`;
+    else if (st.cfg.legs > 1) sub += `, ${score(st.stats.map(x => x.legs))} legben`;
+    $('#winCall').textContent = c1; $('#winCall2').textContent = c2;
+    $('#winName').textContent = w.name; $('#winSub').textContent = sub;
+    const wv = $('#win'); wv.className = 'win ' + r.kind; wv.hidden = false;
+    wv.style.animation = 'none'; void wv.offsetWidth; wv.style.animation = '';
+    $('#winGo').innerHTML = `${r.kind === 'match' ? 'Eredmények' : r.kind === 'set' ? 'Következő szett' : 'Következő leg'}<svg class="ic" aria-hidden="true"><use href="#i-next"/></svg>`;
+    say(`${c1}, ${c2}, ${w.name}`);
+    setTimeout(() => confetti(r.kind === 'leg' ? 50 : 90), 220);
+    syncDet(); updateStatus();
+    void P;
+  }
+  $('#winUndo').onclick = () => { $('#win').hidden = true; $('#undoBtn').click(); };
+  $('#winGo').onclick = () => {
+    const st = G.state(match);
+    $('#win').hidden = true;
+    if (st.result && st.result.kind === 'match') { matchSummary(); return; }
+    G.nextLeg(match); if (det) det.newTurn(); saveMatch();
+    render(G.state(match), 'next'); syncDet(); updateStatus(); gameOn();
+  };
+  function gameOn() {
+    const st = G.state(match), p = st.cfg.players[st.player];
+    const t = $('#toast'); t.innerHTML = `<b>Game on</b><span>${esc(p.name)} kezd</span>`;
+    t.hidden = false; t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+    clearTimeout(gameOn.t); gameOn.t = setTimeout(() => { t.hidden = true; }, 1700);
+    say(`${p.name} to throw first. Game on`);
+  }
+  function matchSummary() {
+    const st = G.state(match);
+    const w = st.cfg.players[st.matchWinner], sets = st.cfg.sets > 0;
+    const rows = st.cfg.players.map((p, i) => { const s2 = st.stats[i]; return `<tr><td>${esc(p.name)}</td>${sets ? `<td>${s2.sets}</td>` : ''}<td>${s2.legs}</td><td>${fmt1(s2.avg)}</td><td>${s2.hi}</td><td>${s2.c180}</td><td>${s2.bestOut || '–'}</td></tr>`; }).join('');
+    openModal(`<div class="mcard" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+      <h2 id="mTitle"><span class="hl">${esc(w.name)}</span> nyerte a meccset</h2>
+      <table class="st"><thead><tr><th>Játékos</th>${sets ? '<th>Szett</th>' : ''}<th>Leg</th><th>Átlag</th><th>Legjobb kör</th><th>180</th><th>Kiszálló</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="mbtns"><button class="btn go" id="mAgain">Visszavágó</button><button class="btn" id="mNew">Új meccs</button><button class="btn soft" id="mUndo">Utolsó nyíl visszavonása</button></div></div>`, {
+      mAgain: () => { closeModal(); const cfg = match.cfg; match = G.newMatch(cfg); saveMatch(); if (det) det.newTurn(); render(G.state(match), 'next'); syncDet(); updateStatus(); gameOn(); },
+      mNew: () => { closeModal(); match.over = true; saveMatch(); leaveGame(); },
+      mUndo: () => { closeModal(); $('#undoBtn').click(); },
+    });
+  }
+
+  let modalOpen = false;
+  function openModal(html, handlers) {
+    const m = $('#modal'); m.innerHTML = html; m.hidden = false; modalOpen = true;
+    for (const [id, fn] of Object.entries(handlers || {})) { const b = m.querySelector('#' + id); if (b) b.onclick = fn; }
+  }
+  function closeModal() { $('#modal').hidden = true; $('#modal').innerHTML = ''; modalOpen = false; }
+
+  function flashRemain() { buzz([30, 30, 30]); tone(220, 0.12, 'triangle', 0.1); shake(); }
+  function shake() { const r = $('#remain'); r.classList.remove('shake'); void r.offsetWidth; r.classList.add('shake'); }
+
+  // ---- micro motion helpers ----
+  function setRem(v) { cancelAnimationFrame(remAnim); $('#remain').textContent = v; shownRem = v; }
+  function tweenRem(to) {
+    const from = shownRem, t0 = performance.now(), dur = 460;
+    cancelAnimationFrame(remAnim); shownRem = to;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      $('#remain').textContent = Math.round(from + (to - from) * e);
+      if (k < 1) remAnim = requestAnimationFrame(step);
+    };
+    remAnim = requestAnimationFrame(step);
+  }
+  function confetti(n) {
+    if (reduced()) return;
+    const cols = COLORS.concat(['#e0453a', '#1f9d5c', '#fff1d6']);
+    const r = $('#remain').getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    for (let i = 0; i < n; i++) {
+      const e = document.createElement('i'); e.className = 'confetti'; e.style.background = cols[i % cols.length];
+      document.body.appendChild(e);
+      const a = Math.random() * Math.PI * 2, v = 90 + Math.random() * 200, dx = Math.cos(a) * v, dy = Math.sin(a) * v * 0.7 - 120, rot = (Math.random() - 0.5) * 900;
+      const an = e.animate([
+        { transform: `translate(${cx}px,${cy}px) rotate(0deg) scale(.6)`, opacity: 1 },
+        { transform: `translate(${cx + dx}px,${cy + dy}px) rotate(${rot / 2}deg) scale(1)`, opacity: 1, offset: 0.35 },
+        { transform: `translate(${cx + dx * 1.3}px,${cy + dy + 320}px) rotate(${rot}deg) scale(1)`, opacity: 0 },
+      ], { duration: 1200 + Math.random() * 600, easing: 'cubic-bezier(.2,.7,.4,1)' });
+      an.onfinish = () => e.remove();
+    }
+  }
+
+  // ---- checkout: always above the score, follows every dart ----
+  const sameDart = (a, b) => a && b && a.seg === b.seg && a.mult === b.mult;
+  const turnKey = st => st.legIndex + ':' + (st.turn ? st.leg.turns.indexOf(st.turn) : st.leg.turns.length);
+  function coRoute(st, rem, key) {
+    const left = 3 - st.darts.length;
+    if (st.legWinner != null || (st.turn && st.complete && !st.bust)) return { text: '' };
+    if (st.bust) return { text: 'Bust, ez a kör nem számít' };
+    if (!st.opened[st.player]) return { text: 'Duplával kell kezdeni' };
+    // thrown exactly what was suggested: keep the rest of the same route
+    if (coPrev && coPrev.key === key && coPrev.n === st.darts.length - 1 && coPrev.route && coPrev.route.length > 1 && sameDart(st.darts[st.darts.length - 1], coPrev.route[0]))
+      return { route: coPrev.route.slice(1), hit: true };
+    const r = B.checkout(rem, left, st.cfg.out);
+    if (r) return { route: r };
+    if (rem > 170) return { text: `Még ${rem - 170} a kiszállóig` };
+    return { text: left < 3 ? 'Ebben a körben nincs kiszálló' : 'Erről nincs kiszálló' };
+  }
+  function coHTML(res, anim) {
+    if (!res.route) return `<span class="none${anim ? ' in' : ''}">${esc(res.text || '')}</span>`;
+    return '<span class="cl">Kiszálló</span>' + res.route.map((d, i) => `<span class="chip${anim ? ' in' : ''}" style="animation-delay:${i * 60}ms">${B.label(d)}</span>`).join('');
+  }
+  function renderCheckout(st, rem) {
+    const el = $('#co'), key = turnKey(st);
+    const res = coRoute(st, rem, key);
+    const sig = res.route ? res.route.map(B.label).join(' ') : '#' + (res.text || '');
+    const prev = coPrev;
+    coPrev = { key, n: st.darts.length, route: res.route || null, sig };
+    if (prev && prev.sig === sig && el.childElementCount) return;
+    if (!prev || reduced()) { el.innerHTML = coHTML(res, false); return; }
+    const chips = [...el.querySelectorAll('.chip')];
+    if (res.hit && chips.length === res.route.length + 1) {
+      const box = el.getBoundingClientRect(), before = chips.map(c => c.getBoundingClientRect());
+      const first = chips[0];
+      first.style.left = before[0].left - box.left + 'px'; first.style.top = before[0].top - box.top + 'px';
+      first.classList.remove('in'); first.classList.add('hit');
+      first.addEventListener('animationend', () => first.remove(), { once: true });
+      chips.slice(1).forEach((c, i) => { const dx = before[i + 1].left - c.getBoundingClientRect().left; if (dx) c.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.22,1,.36,1)' }); });
+      return;
+    }
+    const old = [...el.children];
+    old.forEach(c => c.classList.add('out'));
+    setTimeout(() => { if (coPrev && coPrev.sig === sig) el.innerHTML = coHTML(res, true); }, old.length ? 170 : 0);
+  }
+
+  // the board ring a dart landed in, as a colour (the dart tiles' signature mark)
+  function ringColor(d) {
+    if (!d || d.seg === 0) return '';
+    if (d.seg === 25) return d.mult === 2 ? 'var(--b-red)' : 'var(--b-green)';
+    const dark = B.SEG.indexOf(d.seg) % 2 === 0;
+    if (d.mult > 1) return dark ? 'var(--b-red)' : 'var(--b-green)';
+    return dark ? 'var(--b-dark)' : 'var(--b-cream)';
+  }
+  function render(st = G.state(match), kind = '', idx = -1) {
+    const P = st.cfg.players, p = P[st.player], sc = $('#score');
+    if (kind === 'next' && lastPlayer !== -1 && !reduced()) { const mn = $('#main'); mn.classList.remove('swap'); void mn.offsetWidth; mn.classList.add('swap'); }
+    sc.classList.toggle('bust', st.bust);
+    const sets = st.cfg.sets > 0;
+    const sub = i => sets ? `${st.stats[i].sets} szett, ${st.stats[i].setLegs} leg` : st.cfg.legs > 1 ? `${st.stats[i].legs} leg` : '';
+    $('#players').innerHTML = P.length > 1 || sets || st.cfg.legs > 1 ? P.map((q, i) => `<div class="pchip${i === st.player ? ' on' : ''}"><span class="nm"><span>${esc(q.name)}</span>${sub(i) ? `<small>${sub(i)}</small>` : ''}</span><b>${st.remaining[i]}</b></div>`).join('') : '';
+    const on = $('#players .pchip.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const rem = st.bust ? st.before : st.remaining[st.player];
+    if (shownRem === null || lastPlayer !== st.player || kind === 'next' || reduced()) setRem(rem); else if (rem !== shownRem) tweenRem(rem);
+    if (kind === 'add' && st.bust) shake();
+    lastPlayer = st.player;
+    const s = st.stats[st.player];
+    $('#who').textContent = p.name;
+    $('#avg').innerHTML = `<small>Átlag</small><b>${fmt1(s.avg)}</b>`;
+    renderCheckout(st, rem);
+    let h = '';
+    for (let i = 0; i < 3; i++) {
+      const d = st.darts[i];
+      const pop = (kind === 'add' && i === st.darts.length - 1) || (kind === 'edit' && i === idx);
+      const cls = ['tile', d ? '' : 'empty', !d && i === st.darts.length && !st.complete ? 'next' : '', selSlot === i ? 'sel' : '', pop ? 'pop' : ''].filter(Boolean).join(' ');
+      const rc = ringColor(d), lb = d ? (d.seg === 0 ? 'Mellé' : B.label(d)) : '';
+      h += `<button class="${cls}" data-i="${i}" aria-label="${d ? `${i + 1}. nyíl, ${lb}, koppints a javításhoz` : `${i + 1}. nyíl beírása`}">` + (d
+        ? `<span class="v">${lb}</span><span class="p">${B.val(d)} pont</span>${rc ? `<span class="ring" style="--rc:${rc}"></span>` : ''}`
+        : `<span class="v">${i + 1}. nyíl</span>`) + '</button>';
+    }
+    h += `<div class="tot"><span class="p">Kör</span><span class="v">${st.bust ? 0 : st.turnPts}</span></div>`;
+    $('#darts').innerHTML = h;
+    renderPad(st);
+    renderBoard2d(st);
+  }
+  function renderPad(st) {
+    $('#score').classList.toggle('docked', docked);
+    $('#pad').classList.toggle('open', padOpen && !docked);
+    $('#mult').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.m === mult)));
+    const pre = mult === 3 ? 'T' : mult === 2 ? 'D' : '';
+    document.querySelectorAll('#keys .key[data-s]').forEach(k => { const n = +k.dataset.s; if (n >= 1 && n <= 20) k.textContent = pre + n; });
+    const bk = $('#bullKey');
+    if (bk) { bk.disabled = mult === 3; bk.innerHTML = `Bull<small>${mult === 2 ? 50 : 25}</small>`; bk.setAttribute('aria-label', `Bull, ${mult === 2 ? 50 : 25} pont`); }
+    const d = selSlot >= 0 && st.darts[selSlot];
+    $('#padTitle').textContent = d ? `${selSlot + 1}. nyíl javítása, most ${d.seg === 0 ? 'Mellé' : B.label(d)}` : `${Math.min(3, st.darts.length + 1)}. nyíl beírása`;
+  }
+  function renderBoard2d(st) {
+    const el = $('#board2d'); if (el.hidden) return;
+    const g = el.querySelector('.marks'); if (!g) return;
+    const c = st.cfg.players[st.player].color;
+    g.innerHTML = st.darts.map(d => { const pt = d.pos || B.centerOf(d); return pt ? `<circle cx="${pt[0].toFixed(1)}" cy="${(-pt[1]).toFixed(1)}" r="11" fill="${c}" stroke="#1d1a16" stroke-width="4"/>` : ''; }).join('');
+  }
+
+  // =============== CAMERA ===============
+  const cam = { stream: null, track: null, ready: false, torch: false, devices: [], devId: null };
+  let det = null, procTimer = 0, statusOverride = null;
+  async function startCamera(devId) {
+    $('#board2d').hidden = true; $('#game').classList.remove('nocam'); docked = false;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { manualMode('A kamerához HTTPS-címen kell megnyitni az appot'); return; }
+    setStatus('Kamera indítása', SEMI.mute);
+    stopCamera();
+    const base = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+    const id = devId || store.get('camId', null);
+    try {
+      let st;
+      try { st = await navigator.mediaDevices.getUserMedia({ audio: false, video: id ? { ...base, deviceId: { exact: id } } : { ...base, facingMode: { ideal: 'environment' } } }); }
+      catch (e) { if (id && e.name !== 'NotAllowedError') st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, facingMode: { ideal: 'environment' } } }); else throw e; }
+      cam.stream = st; cam.track = st.getVideoTracks()[0];
+      cam.devId = (cam.track.getSettings && cam.track.getSettings().deviceId) || null;
+      video.srcObject = st;
+      try { await video.play(); } catch (e) { /* autoplay */ }
+      await new Promise(r => { if (video.videoWidth) r(); else video.addEventListener('loadedmetadata', r, { once: true }); setTimeout(r, 3000); });
+      if (!video.videoWidth) throw new Error('nodims');
+      cam.ready = true;
+      try { cam.devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch (e) { cam.devices = []; }
+      const caps = cam.track.getCapabilities ? cam.track.getCapabilities() : {};
+      $('#torchBtn').hidden = !caps.torch;
+      setupZoom(caps);
+      if (!det) det = new V.Detector(video, onDet);
+      clearInterval(procTimer); procTimer = setInterval(procTick, 66);
+      dbg('camera', video.videoWidth, video.videoHeight);
+      restoreOrAuto();
+    } catch (e) {
+      dbg('camera-fail', e.name, e.message);
+      cam.ready = false;
+      const framed = window.self !== window.top;
+      manualMode(framed && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'Ebben az előnézetben a kamera le van tiltva, nyisd meg az appot a saját címén'
+        : e.name === 'NotAllowedError' || e.name === 'SecurityError' ? 'Nincs engedély a kamerához, engedélyezd a böngésző beállításaiban' : 'A kamera nem indult el, írd be gombokkal');
+    }
+  }
+  function stopCamera() {
+    clearInterval(procTimer);
+    if (cam.stream) cam.stream.getTracks().forEach(t => t.stop());
+    cam.stream = null; cam.track = null; cam.ready = false; cam.torch = false;
+    $('#torchBtn').setAttribute('aria-pressed', 'false');
+  }
+  function setupZoom(caps) {
+    const z = caps && caps.zoom;
+    $('#zoomRow').hidden = !z;
+    if (!z) return;
+    const inp = $('#zoom'); inp.min = z.min; inp.max = Math.min(z.max, 6); inp.step = z.step || 0.1;
+    const cur = (cam.track.getSettings().zoom) || z.min; inp.value = cur; $('#zoomVal').textContent = (+cur).toFixed(1) + '×';
+  }
+  $('#zoom').oninput = e => {
+    const v = +e.target.value; $('#zoomVal').textContent = v.toFixed(1) + '×';
+    if (cam.track) cam.track.applyConstraints({ advanced: [{ zoom: v }] }).catch(() => {});
+    if (calUI.open) { calUI.manual = false; calUI.H = null; }
+  };
+  $('#torchBtn').onclick = async () => {
+    if (!cam.track) return;
+    cam.torch = !cam.torch;
+    try { await cam.track.applyConstraints({ advanced: [{ torch: cam.torch }] }); } catch (e) { cam.torch = false; }
+    $('#torchBtn').setAttribute('aria-pressed', String(cam.torch));
+  };
+  $('#camSwitch').onclick = async () => {
+    if (cam.devices.length < 2) { calMsg('Csak egy kamera érhető el', SEMI.warn); return; }
+    const i = cam.devices.findIndex(d => d.deviceId === cam.devId);
+    const nx = cam.devices[(i + 1) % cam.devices.length];
+    store.set('camId', nx.deviceId);
+    calUI.H = null; calUI.manual = false; calib.H = null;
+    await startCamera(nx.deviceId);
+    calMsg('Kamera váltva: ' + (nx.label || 'kamera ' + ((i + 1) % cam.devices.length + 1)), SEMI.ink);
+  };
+
+  // =============== CALIBRATION ===============
+  const calib = { H: null, vw: 0, vh: 0, score: 0, q: null, state: 'none', reason: '', bad: 0 };
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+  function grabCal() {
+    const vw = video.videoWidth, vh = video.videoHeight, s = Math.min(1, 640 / Math.max(vw, vh));
+    cv.width = Math.round(vw * s); cv.height = Math.round(vh * s);
+    cx.drawImage(video, 0, 0, cv.width, cv.height);
+    return { img: cx.getImageData(0, 0, cv.width, cv.height), sx: cv.width / vw, sy: cv.height / vh };
+  }
+  const toVideo = (H, sx, sy) => H3.mul([1 / sx, 0, 0, 0, 1 / sy, 0, 0, 0, 1], H);
+  const toFrame = (H, sx, sy) => H3.mul([sx, 0, 0, 0, sy, 0, 0, 0, 1], H);
+  function scoreOn(H) {
+    const { img, sx, sy } = grabCal();
+    const { cls, lum } = V.classify(img.data, img.width * img.height);
+    const maps = V.makeMaps(cls, img.width, img.height);
+    return { score: V.matchScore(toFrame(H, sx, sy), maps), lum };
+  }
+  function agree(H1, H2) {
+    const a = V.refPts(H1), b = V.refPts(H2);
+    const size = Math.hypot(a[0][0] - a[2][0], a[0][1] - a[2][1]);
+    return a.every((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1]) < 0.025 * size);
+  }
+  function restoreOrAuto() {
+    const sv = store.get('calib', null);
+    setTimeout(() => {
+      if (!cam.ready) return;
+      if (sv && sv.vw === video.videoWidth && sv.vh === video.videoHeight && sv.dev === cam.devId) {
+        const r = scoreOn(sv.H);
+        dbg('restore', r.score);
+        if (r.score > 0.45) { applyCalib(sv.H, r.score, true); return; }
+      }
+      startAutoCal();
+    }, 700);
+  }
+  let autoT = 0, autoPrev = null;
+  function stopAutoCal() { clearTimeout(autoT); autoT = 0; autoPrev = null; }
+  function startAutoCal() {
+    stopAutoCal();
+    calib.state = 'search'; calib.reason = 'search';
+    if (det) det.clearCalib();
+    updateStatus();
+    const run = () => {
+      autoT = 0;
+      if (!cam.ready) return;
+      if (calUI.open) { autoT = setTimeout(run, 500); return; }
+      const r = runDetect();
+      if (r && r.ok && r.q.checks[0].ok && r.q.checks[3].warn) {
+        if (autoPrev && agree(autoPrev, r.Hv)) { applyCalib(r.Hv, r.score); return; }
+        autoPrev = r.Hv;
+      } else autoPrev = null;
+      updateStatus();
+      autoT = setTimeout(run, 300);
+    };
+    autoT = setTimeout(run, 50);
+  }
+  function runDetect() {
+    const { img, sx, sy } = grabCal();
+    const t0 = performance.now();
+    const r = V.detect(img);
+    const dt = performance.now() - t0;
+    if (!r.ok) { calib.reason = r.reason; dbg('detect-fail', r.reason, Math.round(dt)); return r; }
+    r.Hv = toVideo(r.H, sx, sy);
+    r.q = V.assess(r.Hv, video.videoWidth, video.videoHeight, r.score, r.lum);
+    calib.q = r.q;
+    calib.reason = !r.q.checks[0].ok ? 'weak' : !r.q.checks[3].warn ? 'frame' : 'ok';
+    dbg('detect', r.score.toFixed(3), r.q.pose.tilt.toFixed(1), r.q.pose.el.toFixed(1), Math.round(dt));
+    return r;
+  }
+  function applyCalib(Hv, score, restored) {
+    stopAutoCal();
+    calib.H = Hv; calib.vw = video.videoWidth; calib.vh = video.videoHeight; calib.score = score; calib.state = 'ok'; calib.bad = 0;
+    calib.q = V.assess(Hv, calib.vw, calib.vh, score, 128);
+    store.set('calib', { H: Hv, vw: calib.vw, vh: calib.vh, dev: cam.devId, score });
+    det.setCalib(Hv, calib.vw, calib.vh);
+    lockCamera();
+    dbg('calibrated', score.toFixed(3), restored ? 'restored' : 'auto');
+    if (!restored) { tone(1046, 0.1); setTimeout(() => tone(1568, 0.14), 110); buzz(30); }
+    syncDet(); updateStatus();
+  }
+  // try to keep exposure / focus steady after calibration (best effort)
+  function lockCamera() {
+    const t = cam.track; if (!t || !t.getCapabilities) return;
+    const c = t.getCapabilities(), adv = {};
+    if (c.focusMode && c.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+    if (Object.keys(adv).length) t.applyConstraints({ advanced: [adv] }).catch(() => {});
+  }
+
+  // periodic check that the camera did not move
+  let checkT = 0;
+  function procTick() {
+    if (!det || !cam.ready) return;
+    det.tick();
+    const now = performance.now();
+    if (calib.state === 'ok' && det.mode === 'throw' && det.quiet > 20 && now - checkT > 5000) {
+      checkT = now;
+      const r = scoreOn(calib.H);
+      if (r.score < Math.max(0.22, calib.score * 0.55)) calib.bad++; else calib.bad = 0;
+      dbg('check', r.score.toFixed(3), calib.bad);
+      if (calib.bad >= 2) { calib.state = 'moved'; calib.H = null; tone(220, 0.3, 'triangle'); say('A kamera elmozdult'); startAutoCal(); }
+    }
+    updateStatus();
+  }
+
+  function onDet(ev) {
+    dbg('det', ev.type, ev.hit ? B.label(ev.hit) : '', ev.pos ? ev.pos.map(v => v.toFixed(1)).join(',') : '', ev.area || '', det && ev.type === 'dart' ? JSON.stringify(det.debug.last) : '');
+    if (ev.type === 'dart') {
+      const st = G.state(match);
+      if (modalOpen || st.legWinner != null || (st.turn && st.complete)) return;
+      G.addDart(match, { seg: ev.hit.seg, mult: ev.hit.mult, src: 'cam', pos: ev.pos, conf: ev.conf });
+      flash = { pos: ev.pos, t: performance.now(), hit: ev.hit };
+      changed('add');
+    } else if (ev.type === 'takeout') {
+      const st = G.state(match);
+      if (st.legWinner != null || modalOpen) return;
+      if (!st.turn || !st.turn.darts.length) return;
+      nextPlayer(false);
+    }
+  }
+  function syncDet() {
+    if (!det || calib.state !== 'ok') return;
+    const st = match && G.state(match);
+    let m = 'off';
+    if (st && !paused && !calUI.open && !$('#game').hidden) m = st.legWinner != null || (st.turn && st.complete) ? 'takeout' : 'throw';
+    if (det.mode === 'off' && m !== 'off') det.needBase = true;
+    det.setMode(m);
+  }
+
+  // status line
+  function setStatus(t, c) {
+    $('#statusPill').style.setProperty('--st', c); $('#statusTxt').textContent = t;
+  }
+  const REASON = {
+    search: 'Tábla keresése', noboard: 'Nem látom a táblát', partial: 'A tábla csak részben látszik', dark: 'Kevés a fény',
+    weak: 'Bizonytalan felismerés', frame: 'A tábla kilóg a képből',
+  };
+  function updateStatus() {
+    if ($('#game').hidden || !cam.ready) return;
+    $('#pauseBtn').hidden = calib.state !== 'ok';
+    const st = G.state(match), nextName = st.cfg.players[(st.player + 1) % st.n].name;
+    let hint = '';
+    if (calib.state !== 'ok') {
+      setStatus(calib.state === 'moved' ? 'A kamera elmozdult, újrakeresés' : (REASON[calib.reason] || 'Tábla keresése'), calib.reason === 'search' ? SEMI.mute : SEMI.warn);
+      const bad = calib.q && calib.q.checks.find(c => !c.warn && c.hint);
+      hint = bad ? bad.hint : 'Irányítsd a kamerát a táblára, kb. 45°-ból';
+    } else if (paused) {
+      setStatus('Szünetel, írd be gombokkal', SEMI.mute);
+    } else if (modalOpen || st.legWinner != null) {
+      setStatus('Leg vége', SEMI.pos);
+    } else if (st.turn && st.complete) {
+      setStatus('Vedd ki a nyilakat', SEMI.ink); hint = `Utána ${nextName} jön`;
+    } else if (det && det.motion > 0.0022) {
+      setStatus('Mozgást látok', SEMI.warn);
+    } else {
+      setStatus('Dobásra kész', SEMI.pos); hint = `${st.darts.length + 1}. nyíl jön`;
+      const w = calib.q && calib.q.checks.find(c => !c.ok && c.hint);
+      if (w) hint = w.hint;
+    }
+    $('#camHint').textContent = hint;
+  }
+
+  // =============== DRAWING ===============
+  let flash = null;
+  const camCv = $('#camCv'), camX = camCv.getContext('2d');
+  function fitCanvas(c) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    return { w, h, dpr };
+  }
+  function ring(H, r, n = 90) { const a = []; for (let k = 0; k <= n; k++) { const t = k / n * 2 * Math.PI; a.push(H3.apply(H, r * Math.sin(t), r * Math.cos(t))); } return a; }
+  function drawWire(ctx, H, m, o = {}) {
+    const T = p => [p[0] * m.k + m.ox, p[1] * m.k + m.oy];
+    ctx.save(); ctx.lineWidth = o.lw || 1; ctx.strokeStyle = o.color || 'rgba(237,237,237,.45)';
+    ctx.beginPath();
+    for (const r of [B.R.bull, B.R.obull, B.R.tIn, B.R.tOut, B.R.dIn, B.R.dOut]) ring(H, r).forEach((p, i) => { const [x, y] = T(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    for (let i = 0; i < 20; i++) {
+      const a = (i * 18 - 9) * RAD;
+      const [x1, y1] = T(H3.apply(H, B.R.obull * Math.sin(a), B.R.obull * Math.cos(a))), [x2, y2] = T(H3.apply(H, B.R.dOut * Math.sin(a), B.R.dOut * Math.cos(a)));
+      ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+    }
+    ctx.stroke();
+    if (o.numbers) {
+      ctx.font = '600 15px Nunito,system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      B.SEG.forEach((n, i) => {
+        const a = i * 18 * RAD, [x, y] = T(H3.apply(H, 196 * Math.sin(a), 196 * Math.cos(a)));
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(n, x, y);
+        ctx.fillStyle = i === 0 ? SEMI.warn : SEMI.ink; ctx.fillText(n, x, y);
+      });
+    }
+    ctx.restore();
+  }
+  function segPoly(H, d, pos) {
+    let r1, r2, a1, a2;
+    if (d.seg === 25) { r1 = 0; r2 = d.mult === 2 ? B.R.bull : B.R.obull; a1 = 0; a2 = 360; }
+    else {
+      const i = B.SEG.indexOf(d.seg); a1 = i * 18 - 9; a2 = i * 18 + 9;
+      const r = pos ? Math.hypot(pos[0], pos[1]) : 60;
+      if (d.mult === 3) { r1 = B.R.tIn; r2 = B.R.tOut; } else if (d.mult === 2) { r1 = B.R.dIn; r2 = B.R.dOut; } else if (r > B.R.tOut) { r1 = B.R.tOut; r2 = B.R.dIn; } else { r1 = B.R.obull; r2 = B.R.tIn; }
+    }
+    const pts = [];
+    for (let a = a1; a <= a2 + 1e-6; a += (a2 - a1) / 24) pts.push(H3.apply(H, r2 * Math.sin(a * RAD), r2 * Math.cos(a * RAD)));
+    for (let a = a2; a >= a1 - 1e-6; a -= (a2 - a1) / 24) pts.push(H3.apply(H, r1 * Math.sin(a * RAD), r1 * Math.cos(a * RAD)));
+    return pts;
+  }
+  function drawDarts(ctx, H, m, st) {
+    const col = st.cfg.players[st.player].color;
+    const T = p => [p[0] * m.k + m.ox, p[1] * m.k + m.oy];
+    if (flash && performance.now() - flash.t < 1600 && flash.hit.seg) {
+      const al = 1 - (performance.now() - flash.t) / 1600;
+      ctx.save(); ctx.globalAlpha = 0.55 * al; ctx.fillStyle = col; ctx.beginPath();
+      segPoly(H, flash.hit, flash.pos).forEach((p, i) => { const [x, y] = T(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.fill(); ctx.restore();
+    }
+    st.darts.forEach((d, i) => {
+      const bp = d.pos || B.centerOf(d); if (!bp) return;
+      const [x, y] = T(H3.apply(H, bp[0], bp[1]));
+      ctx.save();
+      ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 2 * Math.PI); ctx.fillStyle = d.pos ? col : 'transparent'; ctx.fill();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = d.pos ? SEMI.ink : col; ctx.stroke();
+      ctx.font = '600 13px Nunito,system-ui,sans-serif'; ctx.textAlign = 'center';
+      const lb = B.label(d) || '0';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(lb, x, y - 12); ctx.fillStyle = SEMI.ink; ctx.fillText(lb, x, y - 12);
+      ctx.restore();
+    });
+  }
+  function camView(w, h) {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!calib.H) { const k = Math.min(w / vw, h / vh); return { k, ox: (w - vw * k) / 2, oy: (h - vh * k) / 2 }; }
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const [x, y] of ring(calib.H, 215, 36)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const bw = (x1 - x0) * 1.08, bh = (y1 - y0) * 1.08;
+    const k = Math.min(w / bw, h / bh);
+    return { k, ox: w / 2 - (x0 + x1) / 2 * k, oy: h / 2 - (y0 + y1) / 2 * k };
+  }
+  function drawCam() {
+    const { w, h, dpr } = fitCanvas(camCv);
+    camX.setTransform(dpr, 0, 0, dpr, 0, 0);
+    camX.fillStyle = '#0f0f10'; camX.fillRect(0, 0, w, h);
+    if (!cam.ready || !video.videoWidth) return;
+    const m = camView(w, h);
+    camX.drawImage(video, m.ox, m.oy, video.videoWidth * m.k, video.videoHeight * m.k);
+    if (calib.H) {
+      drawWire(camX, calib.H, m, { color: 'rgba(237,237,237,.22)' });
+      drawDarts(camX, calib.H, m, G.state(match));
+    }
+  }
+
+  // =============== CALIBRATION SCREEN ===============
+  const calUI = { open: false, H: null, manual: false, drag: -1, off: [0, 0], pts: null, last: null, timer: 0, finger: null };
+  const calCv = $('#calCv'), calX = calCv.getContext('2d');
+  $('#calBtn').onclick = openCal;
+  $('#cam').addEventListener('dblclick', openCal);
+  function openCal() {
+    if (!cam.ready) { if (S.camera) startCamera(); return; }
+    calUI.open = true; calUI.H = calib.H ? calib.H.slice() : null; calUI.manual = !!calib.H; calUI.drag = -1; calV = null;
+    show('calib'); syncDet(); renderChecks(calib.H ? calib.q : null);
+    calMsg(calib.H ? 'Kalibrálva, ellenőrizd a számokat' : 'Tábla keresése', calib.H ? SEMI.pos : SEMI.mute);
+    calLoop();
+  }
+  function closeCal(apply) {
+    calUI.open = false; clearTimeout(calUI.timer);
+    if (apply && calUI.H) {
+      const r = scoreOn(calUI.H);
+      applyCalib(calUI.H, Math.max(r.score, 0.3));
+    }
+    show('game'); syncDet(); updateStatus();
+    if (!calib.H && cam.ready && !autoT) startAutoCal();
+  }
+  $('#calCancel').onclick = () => closeCal(false);
+  $('#calDone').onclick = () => closeCal(true);
+  $('#calAuto').onclick = () => { calUI.manual = false; calUI.H = null; calMsg('Tábla keresése', SEMI.mute); clearTimeout(calUI.timer); calLoop(); };
+  $('#rotL').onclick = () => { if (calUI.H) { calUI.H = H3.mul(calUI.H, H3.rot(18)); calUI.manual = true; updateCalChecks(); } };
+  $('#rotR').onclick = () => { if (calUI.H) { calUI.H = H3.mul(calUI.H, H3.rot(-18)); calUI.manual = true; updateCalChecks(); } };
+  function calMsg(t, c) { const m = { [SEMI.pos]: ONP.pos, [SEMI.warn]: ONP.warn, [SEMI.neg]: ONP.neg, [SEMI.mute]: ONP.mute }; $('#calMsg .mt').textContent = t; $('#calMsg').style.setProperty('--st', m[c] || c); }
+  function renderChecks(q) {
+    $('#calChecks').innerHTML = q ? q.checks.map(c => `<div class="chk" style="--st:${c.ok ? ONP.pos : c.warn ? ONP.warn : ONP.neg}"><small>${c.label}</small><b>${esc(c.value)}</b></div>`).join('') : '';
+    const h = q && q.checks.find(c => !c.ok && c.hint);
+    $('#calSub').textContent = h ? h.hint : 'A 4 fogópontot húzd a dupla gyűrű külső szélére a 20, 6, 3 és 11 közepén. A sárga 20-asnak a tábla 20-asán kell lennie';
+  }
+  function updateCalChecks() {
+    if (!calUI.H) return;
+    const r = scoreOn(calUI.H);
+    const q = V.assess(calUI.H, video.videoWidth, video.videoHeight, r.score, r.lum);
+    renderChecks(q);
+    calMsg(q.checks[0].ok ? 'A háló illeszkedik a táblára' : 'Az illesztés pontatlan', q.checks[0].ok ? SEMI.pos : SEMI.warn);
+  }
+  function calLoop() {
+    if (!calUI.open) return;
+    if (!calUI.manual && calUI.drag < 0 && cam.ready) {
+      const r = runDetect();
+      if (r.ok) {
+        calUI.H = r.Hv; renderChecks(r.q);
+        calMsg(r.q.ok ? 'Megvan a tábla, nyomd meg a Kész gombot' : 'Megvan a tábla, de nézd meg a tippet', r.q.ok ? SEMI.pos : SEMI.warn);
+      } else { calMsg(REASON[r.reason] || 'Nem látom a táblát', SEMI.warn); renderChecks(null); $('#calSub').textContent = 'Irányítsd a kamerát a táblára kb. 45°-ból oldalról, középmagasságból vagy kicsit alulról, nagyjából 1,2 méterről'; }
+    }
+    calUI.timer = setTimeout(calLoop, 450);
+  }
+  // zoom on the board once it is found; frozen while a handle is dragged; eased otherwise
+  let calV = null;
+  function calTarget() {
+    const w = calCv.clientWidth, h = calCv.clientHeight, top = 60;
+    const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+    if (!calUI.H) { const k = Math.min(w / vw, (h - top) / vh); return { k, ox: (w - vw * k) / 2, oy: top + (h - top - vh * k) / 2 }; }
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const [x, y] of ring(calUI.H, 226, 36)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const k = Math.min(w / ((x1 - x0) * 1.3), (h - top) / ((y1 - y0) * 1.3));
+    return { k, ox: w / 2 - (x0 + x1) / 2 * k, oy: top + (h - top) / 2 - (y0 + y1) / 2 * k };
+  }
+  function calView() {
+    if (calUI.drag >= 0 && calV) return calV;
+    const t = calTarget();
+    if (!calV || !isFinite(calV.k)) calV = t;
+    else { const a = 0.18; calV = { k: calV.k + (t.k - calV.k) * a, ox: calV.ox + (t.ox - calV.ox) * a, oy: calV.oy + (t.oy - calV.oy) * a }; }
+    return calV;
+  }
+  function drawCal() {
+    const { w, h, dpr } = fitCanvas(calCv);
+    calX.setTransform(dpr, 0, 0, dpr, 0, 0);
+    calX.fillStyle = '#000'; calX.fillRect(0, 0, w, h);
+    if (!cam.ready) return;
+    const m = calView();
+    calX.drawImage(video, m.ox, m.oy, video.videoWidth * m.k, video.videoHeight * m.k);
+    calX.fillStyle = 'rgba(0,0,0,.25)'; calX.fillRect(0, 0, w, 60);
+    if (!calUI.H) return;
+    drawWire(calX, calUI.H, m, { color: 'rgba(237,237,237,.8)', lw: 1.25, numbers: true });
+    const pts = V.refPts(calUI.H);
+    pts.forEach(([x, y], i) => {
+      const X = x * m.k + m.ox, Y = y * m.k + m.oy;
+      calX.beginPath(); calX.arc(X, Y, i === calUI.drag ? 15 : 11, 0, 2 * Math.PI);
+      calX.fillStyle = 'rgba(20,20,21,.55)'; calX.fill(); calX.lineWidth = 2.5; calX.strokeStyle = SEMI.ink; calX.stroke();
+      calX.beginPath(); calX.arc(X, Y, 2.5, 0, 2 * Math.PI); calX.fillStyle = SEMI.ink; calX.fill();
+    });
+    if (calUI.drag >= 0) {
+      const [x, y] = pts[calUI.drag], R = 64, Z = 3.2;
+      const fx = calUI.finger ? calUI.finger[0] : 0;
+      const LX = fx > w / 2 ? R + 14 : w - R - 14, LY = 60 + R + 14;
+      calX.save(); calX.beginPath(); calX.arc(LX, LY, R, 0, 2 * Math.PI); calX.clip();
+      calX.fillStyle = '#000'; calX.fillRect(LX - R, LY - R, 2 * R, 2 * R);
+      const k = m.k * Z;
+      calX.drawImage(video, LX - x * k, LY - y * k, video.videoWidth * k, video.videoHeight * k);
+      drawWire(calX, calUI.H, { k, ox: LX - x * k, oy: LY - y * k }, { color: 'rgba(237,237,237,.8)', lw: 1.2 });
+      calX.strokeStyle = SEMI.ink; calX.lineWidth = 1; calX.beginPath(); calX.moveTo(LX - 10, LY); calX.lineTo(LX + 10, LY); calX.moveTo(LX, LY - 10); calX.lineTo(LX, LY + 10); calX.stroke();
+      calX.restore();
+      calX.beginPath(); calX.arc(LX, LY, R, 0, 2 * Math.PI); calX.lineWidth = 3; calX.strokeStyle = SEMI.ink; calX.stroke();
+    }
+  }
+  const stage = $('#calStage');
+  stage.addEventListener('pointerdown', e => {
+    if (!calUI.H || e.target.closest('button')) return;
+    const r = calCv.getBoundingClientRect(), m = calV || calView(), px = e.clientX - r.left, py = e.clientY - r.top;
+    const pts = V.refPts(calUI.H).map(([x, y]) => [x * m.k + m.ox, y * m.k + m.oy]);
+    let bi = -1, bd = 44;
+    pts.forEach((p, i) => { const d = Math.hypot(p[0] - px, p[1] - py); if (d < bd) { bd = d; bi = i; } });
+    if (bi < 0) return;
+    calUI.drag = bi; calUI.off = [pts[bi][0] - px, pts[bi][1] - py]; calUI.finger = [px, py]; calUI.manual = true;
+    stage.setPointerCapture(e.pointerId); buzz(8);
+  });
+  stage.addEventListener('pointermove', e => {
+    if (calUI.drag < 0) return;
+    const r = calCv.getBoundingClientRect(), m = calView(), px = e.clientX - r.left, py = e.clientY - r.top;
+    calUI.finger = [px, py];
+    const pts = V.refPts(calUI.H);
+    pts[calUI.drag] = [(px + calUI.off[0] - m.ox) / m.k, (py + calUI.off[1] - m.oy) / m.k];
+    const Hn = H3.from4(V.REF, pts); if (Hn) calUI.H = Hn;
+  });
+  const endDrag = () => { if (calUI.drag >= 0) { calUI.drag = -1; updateCalChecks(); } };
+  stage.addEventListener('pointerup', endDrag); stage.addEventListener('pointercancel', endDrag);
+
+  // =============== LOOP / WAKE LOCK ===============
+  function loop() {
+    requestAnimationFrame(loop);
+    if (!$('#game').hidden) drawCam();
+    else if (calUI.open) drawCal();
+  }
+  requestAnimationFrame(loop);
+  let wl = null;
+  async function wake() { try { if (navigator.wakeLock) wl = await navigator.wakeLock.request('screen'); } catch (e) { wl = null; } }
+  function unwake() { try { if (wl) wl.release(); } catch (e) { /* ignore */ } wl = null; }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('#game').hidden) wake(); });
+
+  // =============== INSTALL (home screen) ===============
+  let installEvt = null;
+  const standalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function updateInstall() { $('#installBtn').hidden = standalone() || window.self !== window.top || !(installEvt || isIOS); }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; updateInstall(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; updateInstall(); });
+  $('#installBtn').onclick = async () => {
+    if (installEvt) { installEvt.prompt(); try { await installEvt.userChoice; } catch (e) { /* ignore */ } installEvt = null; updateInstall(); return; }
+    openModal(`<div class="mcard" role="dialog" aria-modal="true" aria-labelledby="mTitle"><h2 id="mTitle">Telepítés a főképernyőre</h2>
+      <ol><li>Koppints a Safari alsó sávjában a Megosztás gombra</li><li>Görgess le, és válaszd a Főképernyőhöz adás lehetőséget</li><li>Koppints a Hozzáadás gombra, és a Darts Pro saját ikonnal, teljes képernyőn indul</li></ol>
+      <div class="mbtns"><button class="btn pri" id="mOk">Rendben</button></div></div>`, { mOk: closeModal });
+  };
+  updateInstall();
+
+  // =============== INIT ===============
+  renderSetup();
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !/claude|claudeusercontent/.test(location.host)) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  window.DP = {
+    get match() { return match; }, get state() { return match && G.state(match); }, calib, get det() { return det; }, log,
+    get status() { return $('#statusTxt').textContent; }, openCal, closeCal,
+  };
+})();
+
+</script>
+</body>
+</html>
