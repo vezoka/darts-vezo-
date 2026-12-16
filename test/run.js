@@ -14,7 +14,7 @@ const DIR = '/tmp/claude-0/s/858906244522/scratchpad/sim/';
   await p.evaluate(() => localStorage.clear());
   await p.reload();
   await p.evaluate(c => { window.DP_CFG = Object.assign(JSON.parse(c), window.__tr ? { trace: true } : {}); }, cfg);
-  if (process.env.TR) await p.evaluate(() => { window.__tr = 1; window.DP_CFG = { trace: true }; });
+  if (process.env.TR) await p.evaluate(t => { window.__tr = 1; window.DP_CFG = t === '2' ? {} : { trace: true }; }, process.env.TR);
   await p.click('#startBtn');
   const t0 = Date.now();
   const shots = { 6: 'cal', 15: 'turn1', 27: 'turn2' };
@@ -28,7 +28,7 @@ const DIR = '/tmp/claude-0/s/858906244522/scratchpad/sim/';
     if (shots[s]) await p.screenshot({ path: DIR + name + '_' + shots[s] + '.png' });
   }
   const st = await p.evaluate(() => ({ legs: DP.match.legs.map(L => L.turns.map(t => ({ p: t.p, done: !!t.done, darts: t.darts.map(d => (d.seg === 25 ? (d.mult === 2 ? 'Bull' : '25') : (d.mult === 3 ? 'T' : d.mult === 2 ? 'D' : '') + d.seg) + (d.pos ? `@${d.pos[0].toFixed(1)},${d.pos[1].toFixed(1)}` : '')) }))), rem: DP.state.remaining, calib: DP.calib.q && DP.calib.q.checks.map(c => c.label + ':' + c.value) }));
-  if (process.env.TR) { const t = await p.evaluate(() => ({ tr: DP.det.trace.filter(x => x[0] > 0).slice(-400), ev: DP.det.debug.ev, busy: DP.det.busy, again: DP.det.again, nb: DP.det.needBase, mode: DP.det.mode, lost: DP.det.workerLost })); console.log('TRACE', JSON.stringify(t)); }
+  if (process.env.TR) { const t = await p.evaluate(() => ({ tr: (DP.det.trace || []).slice(-400), ev: DP.det.debug.ev, busy: DP.det.busy, again: DP.det.again, nb: DP.det.needBase, mode: DP.det.mode, lost: DP.det.workerLost })); console.log('TRACE', JSON.stringify(t)); }
   console.log(JSON.stringify(st, null, 1));
   console.log(errs.slice(0, 10).join('\n') || 'no errors');
   await b.close();

@@ -650,7 +650,7 @@
       if (!this.ref) { this.ref = cur; return; }
       this.again = false;
       // darts pulled: works with or without the person flag (a quick pull may never look "big")
-      if ((this.person && (this.mode === 'takeout' || this.darts.length)) || (this.mode === 'takeout' && this.darts.length)) {
+      if (this.darts.length) {
         if (this.removed(cur)) { this.ref = cur; this.empty = null; this.darts = []; this.person = false; this.bigFrames = 0; this.pending = null; this.cb({ type: 'takeout' }); return; }
       }
       if (this.person) {
@@ -669,23 +669,25 @@
       const seg = this.segment(D);
       this.debug.lastArea = seg.area;
       const n0 = seg.comps.length ? seg.comps[0].n : 0;
-      if (seg.area < this.minA) { this.pending = null; this.note({ r: 'small', area: seg.area, n0 }); return; }
+      if (seg.area < this.minA) { this.keep(); this.note({ r: 'small', area: seg.area, n0 }); return; }
       if (seg.area > this.maxA) {
         const dt0 = n0 >= 0.5 * this.minA && n0 <= this.maxA * 0.5 ? this.locate(seg, D) : null;
         if (dt0 && dt0.elong > 2.4) { if (this.confirm(dt0, cur, { r: 'dart+big', area: seg.area, n0, el: +dt0.elong.toFixed(2) })) this.commit(dt0, cur); return; }
         // a bright flash between two looks at a candidate: do not absorb the dart into the reference, look again
-        if (this.pending && this.pending.tries < 4) { this.pending.tries++; this.again = true; this.note({ r: 'big-wait', area: seg.area }); return; }
+        if (this.pending && this.pending.tries < 8) { this.pending.tries++; this.again = true; this.note({ r: 'big-wait', area: seg.area }); return; }
         this.pending = null; this.note({ r: 'big', area: seg.area, n0 }); this.ref = cur; this.cb({ type: 'rebase', reason: 'light' }); return;
       }
-      if (!seg.comps.length || n0 < 0.5 * this.minA) { this.pending = null; this.note({ r: 'frag', area: seg.area, n0 }); return; }
+      if (!seg.comps.length || n0 < 0.5 * this.minA) { this.keep(); this.note({ r: 'frag', area: seg.area, n0 }); return; }
       const dt = this.locate(seg, D);
-      if (!dt || !(dt.elong >= 1.45 || (n0 >= 4 * this.minA && dt.elong >= 1.3))) { this.pending = null; this.note({ r: 'shape', area: seg.area, n0, el: dt && +dt.elong.toFixed(2) }); return; }
+      if (!dt || !(dt.elong >= 1.45 || (n0 >= 4 * this.minA && dt.elong >= 1.3))) { this.keep(); this.note({ r: 'shape', area: seg.area, n0, el: dt && +dt.elong.toFixed(2) }); return; }
       // no shaft to follow at all and only mildly elongated: a blob (noise, reflection), not a dart
-      if (dt.walk < 5 && dt.elong < 2.6) { this.pending = null; this.note({ r: 'blob', area: seg.area, n0, el: +dt.elong.toFixed(2) }); return; }
+      if (dt.walk < 5 && dt.elong < 2.6) { this.keep(); this.note({ r: 'blob', area: seg.area, n0, el: +dt.elong.toFixed(2) }); return; }
       if (this.confirm(dt, cur, { r: 'dart', area: seg.area, n0, el: +dt.elong.toFixed(2) })) this.commit(dt, cur);
     }
     // a dart stays put: accept a candidate only when the next look finds it in the same place.
     // Flicker, rolling LED bands and sensor noise move around between frames, so they never confirm.
+    // a failed second look (flicker, noise) does not cancel a candidate; it gets a few more tries
+    keep() { if (this.pending && this.pending.tries < 8 && performance.now() - this.pending.born < 3000) { this.pending.tries++; this.again = true; } else this.pending = null; }
     confirm(dt, cur, info) {
       // nothing sticks beyond the board's edge: whatever changed out there is an arm, a shadow or a bounce-out
       // (a missed dart needs no detection anyway: the turn fills up with misses when the darts are pulled)
@@ -706,8 +708,10 @@
         info = { ...info, mv: +(mv / Math.max(1, ct)).toFixed(2) };
       }
       const tries = (p ? p.tries : 0) + 1;
-      if (tries > 4) { this.pending = null; this.note({ ...info, r: 'unsure' }); return false; }
-      this.pending = { board: dt.board, tries, cur, dt: { board: dt.board, tipVideo: dt.tipVideo, sure: dt.sure && this.debug.ridge && this.debug.ridge.last > 0 } }; this.again = true;
+      // a worse-looking candidate elsewhere (flicker phase) must not push out a good one
+      if (p && p.elong >= dt.elong + 0.4 && tries <= 8 && performance.now() - p.born < 3000) { p.tries = tries; this.again = true; this.note({ ...info, r: 'keep-wait' }); return false; }
+      if (tries > 8) { this.pending = null; this.note({ ...info, r: 'unsure' }); return false; }
+      this.pending = { board: dt.board, elong: dt.elong, tries, born: p && p.born || performance.now(), cur, dt: { board: dt.board, tipVideo: dt.tipVideo, sure: dt.sure && this.debug.ridge && this.debug.ridge.last > 0 } }; this.again = true;
       this.note({ ...info, r: 'wait', at: dt.board.map(v => Math.round(v)).join(',') });
       return false;
     }
@@ -767,7 +771,7 @@
       }
       this.reset();
     }
-    reset() { this.prev = null; this.ref = null; this.hasRef = false; this.quiet = 0; this.dirty = false; this.bigFrames = 0; this.person = false; this.darts = []; this.needBase = true; this.busy = false; this.again = false; this.pending = null; this.empty = null; }
+    reset() { this.prev = null; this.ref = null; this.hasRef = false; this.quiet = 0; this.dirty = false; this.bigFrames = 0; this.calm = 0; this.person = false; this.darts = []; this.needBase = true; this.busy = false; this.again = false; this.pending = null; this.empty = null; }
     dropWorker(why) {
       if (!this.worker) return;
       try { this.worker.terminate(); } catch (e) { /* gone already */ }
@@ -818,11 +822,17 @@
       if (this.prev) {
         const thr = Math.max(30, this.noise * 4);
         let ch = 0; const hist = new Uint32Array(64);
-        for (let j = 0; j < d.length; j += 4) {
-          const v = Math.abs(d[j] - this.prev[j]) + Math.abs(d[j + 1] - this.prev[j + 1]) + Math.abs(d[j + 2] - this.prev[j + 2]);
+        // light flicker / auto-exposure pulses brighten whole bands at once: compare after matching the local brightness
+        const lw = this.lo.width, lh = this.lo.height, BS = 12, gw = Math.ceil(lw / BS), gh = Math.ceil(lh / BS);
+        const sp = new Float32Array(gw * gh), sc = new Float32Array(gw * gh);
+        for (let y = 0; y < lh; y++) { const by = ((y / BS) | 0) * gw; for (let x = 0; x < lw; x++) { const j = (y * lw + x) * 4, k = by + ((x / BS) | 0); sp[k] += this.prev[j] + this.prev[j + 1] + this.prev[j + 2]; sc[k] += d[j] + d[j + 1] + d[j + 2]; } }
+        for (let k = 0; k < sp.length; k++) sp[k] = Math.min(1.6, Math.max(0.6, (sc[k] + 30) / (sp[k] + 30)));
+        for (let y = 0; y < lh; y++) { const by = ((y / BS) | 0) * gw; for (let x = 0; x < lw; x++) {
+          const j = (y * lw + x) * 4, gk = sp[by + ((x / BS) | 0)];
+          const v = Math.abs(d[j] - this.prev[j] * gk) + Math.abs(d[j + 1] - this.prev[j + 1] * gk) + Math.abs(d[j + 2] - this.prev[j + 2] * gk);
           if (v > thr) ch++;
-          hist[v > 63 ? 63 : v]++;
-        }
+          hist[v > 63 ? 63 : v | 0]++;
+        } }
         let acc = 0, med = 0; for (; med < 64; med++) { acc += hist[med]; if (acc >= n / 2) break; }
         frac = ch / n;
         if (frac < 0.25) this.noise = this.noise * 0.9 + Math.max(3, med * 1.3) * 0.1;
@@ -831,9 +841,13 @@
       this.prev = d; this.motion = frac;
       if (g.DP_CFG && g.DP_CFG.trace) (this.trace = this.trace || []).push([Math.round(performance.now()), +frac.toFixed(4), this.quiet, this.bigFrames, this.person ? 1 : 0, this.busy ? 1 : 0, +this.floor.toFixed(4)]);
       const now = performance.now(), still = Math.max(0.003, this.floor * 3);
-      if (frac > still) { if (!this.dirty) this.dirtySince = now; this.quiet = 0; this.dirty = true; if (frac > Math.max(0.04, this.floor * 12)) this.bigFrames++; else this.bigFrames = Math.max(0, this.bigFrames - 0.2); }
-      else { this.quiet++; this.bigFrames = Math.max(0, this.bigFrames - 0.34); } // stray noisy frames must not add up to a "person"
+      // a person in front of the board means many big changes in a row; light pulses are isolated spikes
+      const big = frac > Math.max(0.04, this.floor * 12);
+      if (frac > still) { if (!this.dirty) this.dirtySince = now; this.quiet = 0; this.dirty = true; }
+      else this.quiet++;
+      if (big) { this.bigFrames++; this.calm = 0; } else if (++this.calm >= 3) this.bigFrames = 0;
       if (this.bigFrames >= 5) this.person = true;
+      else if (this.person && this.calm >= 10) this.person = false; // whatever it was, it has gone quiet (pulses, not a person)
       if (this.busy) {
         // a reply that never comes must not stall scoring forever
         if (this.worker && now - this.sentAt > 3000) { this.busy = false; if (++this.timeouts >= 3) this.dropWorker('timeout'); }
@@ -850,7 +864,7 @@
       else if (this.dirty && frac < 0.02 && now - this.dirtySince > 1500) { this.dirty = false; this.run('eval'); } // never fully settles (noise, flicker): look anyway
       // a dart that lands softly (far side, noisy picture) can hide under the motion threshold:
       // take a look anyway every so often. The second-look rule keeps this from inventing darts.
-      else if ((this.mode === 'throw' || this.mode === 'takeout') && this.quiet >= 2 && now - (this.lastRun || 0) > 800) this.run('eval');
+      else if ((this.mode === 'throw' || this.mode === 'takeout') && (this.quiet >= 2 || this.calm >= 3) && now - (this.lastRun || 0) > 800) this.run('eval');
       else if (this.quiet > 0 && this.quiet % 90 === 0) this.run('drift');
     }
   }
