@@ -49,7 +49,10 @@ button:focus-visible,input:focus-visible,label:focus-within{outline:3px solid va
 [hidden]{display:none!important}
 h1,h2,h3,p{margin:0}
 h1,h2,h3{text-wrap:balance}
-.screen{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--paper)}
+.screen{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--paper)}
+/* iOS home-screen apps can leave a strip under fixed screens: the page behind takes the colour of the screen's bottom edge */
+html[data-screen=game],html[data-screen=game] body{background:var(--orange)}
+html[data-screen=calib],html[data-screen=calib] body{background:var(--paper)}
 svg.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round;flex:none}
 
 /* tactile buttons: they sit on a small ledge and press down */
@@ -94,6 +97,8 @@ label.item{cursor:pointer}
 .prow input{flex:1;height:44px;font:inherit;font-size:18px;font-weight:700;color:var(--ink);background:none;border:0;outline:none;-webkit-user-select:text;user-select:text}
 .prow .ord{width:28px;font-size:15px;font-weight:800;color:var(--ink3);flex:none}
 .prow .ib{width:36px;height:36px;border-radius:10px;color:var(--ink2)}
+.kz{height:32px;padding:0 12px;border-radius:10px;font-size:14px;font-weight:700;color:var(--ink3);box-shadow:inset 0 0 0 1px var(--line2);flex:none;transition:background-color 160ms var(--ease),color 160ms var(--ease)}
+.kz[aria-pressed=true]{background:var(--orange);color:var(--ink);box-shadow:none}
 .addp{height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:700;color:var(--ink);background:var(--tint);transition:transform 120ms var(--ease)}
 .addp:disabled{display:none}
 .segc{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:14px;background:var(--paper2)}
@@ -131,7 +136,7 @@ label.item{cursor:pointer}
 .stxt b{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stxt span{font-size:13px;color:var(--on-night2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stxt span:empty{display:none}
-.view{position:relative;flex:1;overflow:hidden;margin:0 8px 8px;border-radius:20px;background:var(--video)}
+.view{position:relative;flex:1;overflow:hidden;margin:0 8px 8px;border-radius:20px;background:var(--video);cursor:pointer}
 .view canvas{position:absolute;inset:0;width:100%;height:100%}
 .board2d{position:absolute;inset:8px 0;display:grid;place-items:center}
 .board2d svg{height:100%;width:auto;max-width:100%}
@@ -563,7 +568,7 @@ table.st td{padding:12px 4px;text-align:right;border-top:1px solid var(--line);f
   const B = g.Board;
 
   function newMatch(cfg) {
-    return { v: 1, cfg: JSON.parse(JSON.stringify(cfg)), legs: [{ starter: 0, turns: [] }], over: false, created: Date.now() };
+    return { v: 1, cfg: JSON.parse(JSON.stringify(cfg)), legs: [{ starter: Math.min(cfg.players.length - 1, Math.max(0, cfg.starter | 0)), turns: [] }], over: false, created: Date.now() };
   }
   function isDouble(d) { return d.mult === 2; }
 
@@ -1401,7 +1406,7 @@ table.st td{padding:12px 4px;text-align:right;border-top:1px solid var(--line);f
     set(k, v) { try { localStorage.setItem('dartspro.' + k, JSON.stringify(v, (key, val) => key[0] === '_' ? undefined : val)); } catch (e) { /* ignore */ } },
     del(k) { try { localStorage.removeItem('dartspro.' + k); } catch (e) { /* ignore */ } },
   };
-  const S = Object.assign({ count: 2, names: Array.from({ length: 8 }, (_, i) => `Játékos ${i + 1}`), start: 501, out: 'double', in: 'straight', legs: 1, format: 'legs', sets: 2, setLegs: 3, camera: true, voice: true }, store.get('settings', {}));
+  const S = Object.assign({ count: 2, names: Array.from({ length: 8 }, (_, i) => `Játékos ${i + 1}`), start: 501, out: 'double', in: 'straight', legs: 1, format: 'legs', sets: 2, setLegs: 3, starter: 0, camera: true, voice: true }, store.get('settings', {}));
   const saveSettings = () => store.set('settings', S);
   const video = $('#video');
   const log = [];
@@ -1416,9 +1421,9 @@ table.st td{padding:12px 4px;text-align:right;border-top:1px solid var(--line);f
   function renderPreview() {
     const names = S.names.slice(0, S.count).map((n, i) => n.trim() || `Játékos ${i + 1}`);
     const cfg = S.format === 'sets' ? { sets: S.sets, legs: S.setLegs } : { sets: 0, legs: S.legs };
-    const pl = names.length === 2
-      ? `<span class="first">${esc(names[0])}<small>kezd</small></span><span class="vs">vs</span><span>${esc(names[1])}</span>`
-      : names.map((n, i) => `<span${i ? '' : ' class="first"'}>${esc(n)}${i ? '' : '<small>kezd</small>'}</span>`).join('');
+    const st = Math.min(S.starter, names.length - 1);
+    const chip = (n, i) => `<span${i === st ? ' class="first"' : ''}>${esc(n)}${i === st ? '<small>kezd</small>' : ''}</span>`;
+    const pl = names.length === 2 ? `${chip(names[0], 0)}<span class="vs">vs</span>${chip(names[1], 1)}` : names.map(chip).join('');
     $('#preview').innerHTML = `<div class="pv-board">${B.svg({ numbers: false })}</div><div class="pv-score">${S.start}</div>
       <div class="pv-lines"><span>${OUT_TXT[S.out]}${S.in === 'double' ? ', dupla beszálló' : ''}</span><span>${formatText(cfg)}</span></div>
       <div class="pv-players">${pl}</div>`;
@@ -1431,9 +1436,9 @@ table.st td{padding:12px 4px;text-align:right;border-top:1px solid var(--line);f
     $('#legsLbl').textContent = sets ? 'Nyert leg egy szetthez' : 'Nyert leg a győzelemhez';
     $('#lCount').textContent = lv; $('#lMinus').disabled = lv <= 1; $('#lPlus').disabled = lv >= 11;
     $('#pList').innerHTML = Array.from({ length: S.count }, (_, i) =>
-      `<div class="item prow"><input type="text" data-i="${i}" value="${esc(S.names[i])}" maxlength="18" enterkeyhint="done" autocomplete="off" aria-label="${i + 1}. játékos neve"><button class="ib" data-del="${i}" aria-label="${i + 1}. játékos törlése"${S.count <= 1 ? ' hidden' : ''}><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>`).join('');
+      `<div class="item prow"><input type="text" data-i="${i}" value="${esc(S.names[i])}" maxlength="18" enterkeyhint="done" autocomplete="off" aria-label="${i + 1}. játékos neve">${S.count > 1 ? `<button class="kz" data-start="${i}" aria-pressed="${i === Math.min(S.starter, S.count - 1)}" aria-label="${i + 1}. játékos kezd">Kezd</button>` : ''}<button class="ib" data-del="${i}" aria-label="${i + 1}. játékos törlése"${S.count <= 1 ? ' hidden' : ''}><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>`).join('');
     $('#pAdd').disabled = S.count >= 8;
-    $('#pNote').textContent = S.count > 1 ? `${S.count} játékos, ebben a sorrendben dobnak` : 'Egyedül gyakorolsz';
+    $('#pNote').textContent = S.count > 1 ? `${S.count} játékos, ebben a sorrendben dobnak. A Kezd gombbal választod ki, ki dob elsőnek` : 'Egyedül gyakorolsz';
     document.querySelectorAll('#setup .segc').forEach(sc => sc.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(S[sc.dataset.k]) === b.dataset.v))));
     $('#optCam').checked = S.camera; $('#optVoice').checked = S.voice;
     const saved = store.get('match', null);
@@ -1443,9 +1448,12 @@ table.st td{padding:12px 4px;text-align:right;border-top:1px solid var(--line);f
   $('#pList').addEventListener('input', e => { const i = +e.target.dataset.i; if (i >= 0) { S.names[i] = e.target.value; saveSettings(); renderPreview(); } });
   $('#pList').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
   $('#pList').addEventListener('click', e => {
+    const k = e.target.closest('[data-start]');
+    if (k) { S.starter = +k.dataset.start; saveSettings(); renderSetup(); buzz(10); return; }
     const b = e.target.closest('[data-del]'); if (!b || S.count <= 1) return;
     const i = +b.dataset.del;
     S.names.splice(i, 1); S.names.push(`Játékos ${S.names.length + 1}`); S.count--;
+    if (S.starter > i || S.starter >= S.count) S.starter = Math.max(0, S.starter - 1);
     saveSettings(); renderSetup(); buzz(10);
   });
   $('#pAdd').onclick = () => {
@@ -1474,7 +1482,7 @@ table.st td{padding:12px 4px;text-align:right;border-top:1px solid var(--line);f
     unlockAudio();
     match = G.newMatch({
       players: S.names.slice(0, S.count).map((n, i) => ({ name: n.trim() || `Játékos ${i + 1}`, color: COLORS[i] })),
-      start: S.start, out: S.out, in: S.in, legs: S.format === 'sets' ? S.setLegs : S.legs, sets: S.format === 'sets' ? S.sets : 0,
+      start: S.start, out: S.out, in: S.in, legs: S.format === 'sets' ? S.setLegs : S.legs, sets: S.format === 'sets' ? S.sets : 0, starter: Math.min(S.starter, S.count - 1),
     });
     saveMatch(); enterGame();
   };
@@ -1527,7 +1535,7 @@ table.st td{padding:12px 4px;text-align:right;border-top:1px solid var(--line);f
   let selSlot = -1, mult = 1, padOpen = false, docked = false, paused = false;
   let shownRem = null, remAnim = 0, lastPlayer = -1, coPrev = null;
   const reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const show = id => { for (const s of ['setup', 'game', 'calib']) $('#' + s).hidden = s !== id; };
+  const show = id => { for (const s of ['setup', 'game', 'calib']) $('#' + s).hidden = s !== id; document.documentElement.dataset.screen = id; };
 
   function enterGame() {
     show('game');
@@ -2035,7 +2043,7 @@ table.st td{padding:12px 4px;text-align:right;border-top:1px solid var(--line);f
     let hint = '';
     if (calib.state !== 'ok') {
       setStatus(calib.state === 'moved' ? 'A kamera elmozdult, újrakeresés' : (REASON[calib.reason] || 'Tábla keresése'), calib.reason === 'search' ? SEMI.mute : SEMI.warn);
-      const bad = calib.q && calib.q.checks.find(c => !c.warn && c.hint);
+      const bad = (calib.reason === 'weak' || calib.reason === 'frame') && calib.q && calib.q.checks.find(c => !c.warn && c.hint);
       hint = bad ? bad.hint : 'Irányítsd a kamerát a táblára, kb. 45°-ból';
     } else if (paused) {
       setStatus('Szünetel, írd be gombokkal', SEMI.mute);
@@ -2118,7 +2126,7 @@ table.st td{padding:12px 4px;text-align:right;border-top:1px solid var(--line);f
   }
   function camView(w, h) {
     const vw = video.videoWidth, vh = video.videoHeight;
-    if (!calib.H) { const k = Math.min(w / vw, h / vh); return { k, ox: (w - vw * k) / 2, oy: (h - vh * k) / 2 }; }
+    if (!calib.H) { const k = Math.max(w / vw, h / vh); return { k, ox: (w - vw * k) / 2, oy: (h - vh * k) / 2 }; }
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const [x, y] of ring(calib.H, 215, 36)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     const bw = (x1 - x0) * 1.08, bh = (y1 - y0) * 1.08;
@@ -2142,7 +2150,7 @@ table.st td{padding:12px 4px;text-align:right;border-top:1px solid var(--line);f
   const calUI = { open: false, H: null, manual: false, drag: -1, off: [0, 0], pts: null, last: null, timer: 0, finger: null };
   const calCv = $('#calCv'), calX = calCv.getContext('2d');
   $('#calBtn').onclick = openCal;
-  $('#cam').addEventListener('dblclick', openCal);
+  $('#cam .view').addEventListener('click', openCal);
   function openCal() {
     if (!cam.ready) { if (S.camera) startCamera(); return; }
     calUI.open = true; calUI.H = calib.H ? calib.H.slice() : null; calUI.manual = !!calib.H; calUI.drag = -1; calV = null;
@@ -2287,6 +2295,7 @@ table.st td{padding:12px 4px;text-align:right;border-top:1px solid var(--line);f
   updateInstall();
 
   // =============== INIT ===============
+  document.documentElement.dataset.screen = 'setup';
   renderSetup();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !/claude|claudeusercontent/.test(location.host)) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
